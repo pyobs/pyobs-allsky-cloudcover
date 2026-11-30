@@ -76,6 +76,8 @@ of the simulator. In outline::
     watch:            # directory the capture software writes into (and/or image_sender: <camera module>)
       path: /var/lib/allsky/images
       pattern: "*.fits"
+    error_after_failures: 3   # optional, see "Module state"
+    stale_after: 600          # optional, off by default
     camera:           # Bayer pattern, orientation, timestamps, dark, hot pixels, mask, world model
       ...
     server: {url: 0.0.0.0, port: 8080}
@@ -132,6 +134,20 @@ Day pipeline options
 
 ``bin_size`` (2), ``cloud_map.threshold`` (colour ratio), ``sun_apparent_size``.
 
+Module state
+============
+
+The pyobs module state (shown in pyobs-gui and pyobs-web-admin) goes to ``error``, with the reason as error
+string, when
+
+* ``error_after_failures`` (3) frames in a row failed (exceptions while reading or analysing), or
+* no new image arrived for ``stale_after`` seconds. Off unless set, since some setups stop the camera during the
+  day.
+
+It goes back to ``ready`` on its own once the cause is gone. A frame without result (no pipeline for the sun's
+altitude, too few stars, ...) is not a failure. A manual error reset only lasts until the next check (every
+10 s) if the cause is still there.
+
 
 Web service
 ***********
@@ -156,7 +172,8 @@ result, ``reason``.
     ``clouds`` and ``clouds_zenith`` (percent, above 30 deg and within 10 deg of the zenith), ``skymag``,
     ``extinction``, ``lim_mag`` (night), ``pipeline``.
 ``/status``
-    Frames received/analysed/skipped/without result/failed, last file, ``result_age`` (seconds since the
+    Frames received/analysed/skipped/without result/failed/failed in a row, last file, ``last_received_at``,
+    ``result_age`` (seconds since the
     observation the API serves), pipeline, ``reason``, last error.
 ``/cloud_map.png``, ``/limiting_magnitude.png``, ``/extinction.png``, ``/cloud_map.html``
     Sky maps (north up, east left) for dashboards. The extinction map (0-3 mag) needs the photometric mode.

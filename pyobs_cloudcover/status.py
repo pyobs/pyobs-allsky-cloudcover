@@ -26,6 +26,23 @@ class ModuleStatus:
     last_reason: str = ""  # why the last image gave no result
     last_error: str = ""
     last_error_at: datetime.datetime | None = None
+    last_received_at: datetime.datetime | None = None
+    consecutive_failures: int = 0  # reset by any analysis that didn't raise, with or without result
+
+    def health_errors(
+        self, error_after_failures: int, stale_after: float | None, now: datetime.datetime | None = None
+    ) -> list[str]:
+        """Reasons the module should be in ERROR state, empty if it's healthy. A missing result (no pipeline
+        for the sun altitude, too few stars, ...) is expected and never counts."""
+        now = now or _utcnow()
+        errors = []
+        if self.consecutive_failures >= error_after_failures:
+            errors.append(f"{self.consecutive_failures} consecutive frames failed, last: {self.last_error}")
+        if stale_after is not None:
+            since = self.last_received_at or self.started
+            if (now - since).total_seconds() > stale_after:
+                errors.append(f"No new image for more than {stale_after:g} s")
+        return errors
 
     def to_dict(self, now: datetime.datetime | None = None) -> dict[str, Any]:
         now = now or _utcnow()
@@ -42,7 +59,9 @@ class ModuleStatus:
                 "skipped": self.skipped,
                 "without_result": self.without_result,
                 "failed": self.failed,
+                "consecutive_failures": self.consecutive_failures,
             },
+            "last_received_at": iso(self.last_received_at),
             "last_file": self.last_file,
             "last_obs_time": iso(self.last_obs_time),
             # age of the result the API currently serves

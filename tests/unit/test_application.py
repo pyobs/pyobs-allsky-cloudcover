@@ -124,3 +124,82 @@ async def test_results_go_to_api_and_log() -> None:
     assert obs_time == datetime.datetime(2026, 3, 20, 22, 5, tzinfo=datetime.UTC)
     assert fields == {"cloud": {"total": 1.0}}
     assert app._server._query_executor.get_obs_time() == obs_time.timestamp()
+
+
+@pytest.mark.asyncio
+async def test_consecutive_failures_set_error_and_recover() -> None:
+    from pyobs.utils.enums import ModuleState
+
+    app = make_app()
+    await app.set_state(ModuleState.READY)
+    pipeline = SlowPipeline(0.0, fail=True)
+    app._pipeline_controller = pipeline  # type: ignore[assignment]
+    app._vfs = AsyncMock()
+    app._vfs.read_image = AsyncMock(return_value=fake_image(0))
+
+    for _ in range(2):
+        await app.analyse("image.fits")
+        await app._update_state()
+    assert await app.get_state() == ModuleState.READY
+
+    await app.analyse("image.fits")
+    await app._update_state()
+    assert await app.get_state() == ModuleState.ERROR
+    assert "3 consecutive frames failed" in await app.get_error_string()
+    assert "pipeline exploded" in await app.get_error_string()
+
+    # a manual reset doesn't hide a cause that's still there
+    await app.reset_error()
+    await app._update_state()
+    assert await app.get_state() == ModuleState.ERROR
+
+    pipeline.fail = False
+    assert await app.analyse("image.fits")
+    await app._update_state()
+    assert await app.get_state() == ModuleState.READY
+    assert await app.get_error_string() == ""
+
+
+@pytest.mark.asyncio
+async def test_no_result_is_not_an_error() -> None:
+    from pyobs.utils.enums import ModuleState
+
+    app = make_app()
+    await app.set_state(ModuleState.READY)
+    app._pipeline_controller = lambda frame: None  # type: ignore[assignment]
+    app._vfs = AsyncMock()
+    app._vfs.read_image = AsyncMock(return_value=fake_image(0))
+    for _ in range(5):
+        assert await app.analyse("image.fits") is False
+        await app._update_state()
+    assert await app.get_state() == ModuleState.READY
+
+
+@pytest.mark.asyncio
+async def test_other_states_are_left_alone() -> None:
+    from pyobs.utils.enums import ModuleState
+
+    app = make_app()
+    app._status.consecutive_failures = 10
+    await app.set_state(ModuleState.LOCAL)
+    await app._update_state()
+    assert await app.get_state() == ModuleState.LOCAL
+
+
+def test_stale_images() -> None:
+    from pyobs_cloudcover.status import ModuleStatus
+
+    t0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
+    status = ModuleStatus(started=t0)
+    later = t0 + datetime.timedelta(seconds=601)
+    assert status.health_errors(3, None, later) == []
+    assert status.health_errors(3, 600, later) == ["No new image for more than 600 s"]
+    status.last_received_at = t0 + datetime.timedelta(seconds=300)
+    assert status.health_errors(3, 600, later) == []
+
+
+def test_invalid_health_options() -> None:
+    with pytest.raises(ValueError):
+        Application(image_sender="camera", server={"url": "127.0.0.1", "port": 0}, pipelines={}, error_after_failures=0)
+    with pytest.raises(ValueError):
+        Application(image_sender="camera", server={"url": "127.0.0.1", "port": 0}, pipelines={}, stale_after=0)

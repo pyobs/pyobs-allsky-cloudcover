@@ -16,7 +16,7 @@ The real duplicates are infrastructure (1-7), plus one gap where core needs some
 | 3 | `measurement_log/` strategies + retry queue | `pyobs.utils.publisher.Publisher` | **Move into core** as an Influx publisher + buffered publisher |
 | 4 | `camera/bayer.py` | nothing | **Move into core** as a `Debayer` processor + header helper |
 | 5 | `obs_time.py` | nothing comparable | **Move into core** (`pyobs.utils.fits` or `pyobs.utils.time`) |
-| 6 | `status.py`, HTTP `/status` only | `Module.set_state` / `set_error_string` | **Use core** in addition to `/status` |
+| 6 | `status.py`, HTTP `/status` only | `Module.set_state` / `set_error_string` | **Use core** in addition to `/status` (done) |
 | 7 | pydantic validate, then `model_dump()` to dicts | `pyobs_model_validate`, `pydantic_to_schema` | **Use core**, pass models not dicts |
 | 8 | results only over HTTP (`/query/*`, `/weather`) | interfaces + module state | **New interface in core** (`ICloudCover`), if anyone queries it |
 
@@ -156,6 +156,10 @@ Cloudcover reports errors only via its own HTTP `/status`. It never calls `set_s
 pyobs-gui and pyobs-web-admin show it as healthy while every frame fails. Set an error string after N
 consecutive failures and clear it on the next result. Small, cloudcover-only change.
 
+Done: ERROR after `error_after_failures` (3) failed frames in a row, and, if `stale_after` is set, when no new
+image arrived for that long. Back to READY on its own. Frames without result don't count. Other states (closed,
+starting, local) are left alone.
+
 ## 7. Config validation
 
 `application.py` validates with pydantic and immediately throws the model away:
@@ -239,7 +243,7 @@ methods. Check the access log before deciding.
 
 ## Suggested order
 
-1. Factories to `get_object` (1, done for world models) and module state (6): cloudcover only, small.
+1. Factories to `get_object` (1, done for world models) and module state (6, done): cloudcover only, small.
 2. Docs: `ImageWatcherCamera` + `image_sender` as the FITS default (2A).
 3. Core: `InfluxPublisher` + `BufferedPublisher` (3), then switch cloudcover. Needs the timestamp decision.
 4. Core: `Debayer` processor + header helper (4), check the pyobs-asi `BAYERPAT` question on the way.

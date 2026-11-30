@@ -12,6 +12,11 @@ watch:
 # ... and/or NewImageEvents from a pyobs camera module (name of that module)
 # image_sender: allskycam
 
+# Module state ERROR (shown in pyobs-gui/web-admin) after this many failed frames in a row, and, if set, when
+# no new image arrived for stale_after seconds (leave it off if the camera is stopped during the day)
+# error_after_failures: 3
+# stale_after: 600
+
 # Everything specific to the camera. Placeholders: run `pyobs-cloudcover calibrate` on a few clear-night
 # images to fit the world model and build the mask (see docs, "Setting up a new camera").
 camera:

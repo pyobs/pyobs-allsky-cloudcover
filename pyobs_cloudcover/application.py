@@ -8,6 +8,7 @@ from typing import Any
 from pyobs.events import Event, NewImageEvent
 from pyobs.modules import Module
 from pyobs.object import get_object
+from pyobs.utils.enums import ModuleState
 
 from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.camera.reader import RawImage, from_fits_hdu, read_image
@@ -41,14 +42,29 @@ class Application(Module):
         camera: dict[str, Any] | None = None,
         watch: dict[str, Any] | None = None,
         image_sender: str | None = None,
+        error_after_failures: int = 3,
+        stale_after: float | None = None,
         *args: Any,
         **kwargs: Any,
     ) -> None:
+        """
+        Args:
+            error_after_failures: Set the module state to ERROR after this many frames in a row failed.
+            stale_after: Set the module state to ERROR if no new image arrived for this many seconds. Off if not
+                set, since some setups stop the camera during the day.
+        """
 
         super().__init__(*args, **kwargs)
 
         if watch is None and image_sender is None:
             raise ValueError("Configure an image source: 'watch' (a directory) and/or 'image_sender' (a camera).")
+        if error_after_failures < 1:
+            raise ValueError("error_after_failures must be at least 1.")
+        if stale_after is not None and stale_after <= 0:
+            raise ValueError("stale_after must be positive.")
+        self._error_after_failures = error_after_failures
+        self._stale_after = stale_after
+        self._health_error = ""
         self._image_sender = image_sender
         self._camera = CameraProfile(camera)
 
@@ -83,6 +99,7 @@ class Application(Module):
             self.add_background_task(self._watcher.run)
         self.add_background_task(self._process_images)
         self.add_background_task(self._measurement_log.run)
+        self.add_background_task(self._watch_health)
 
     async def open(self) -> None:
         await super().open()
@@ -113,6 +130,7 @@ class Application(Module):
         """Queue an image (a pyobs VFS path, or a local file if ``local``) for analysis. Only the newest image is
         kept: if analysis falls behind, older images that haven't been started yet are skipped."""
         self._status.received += 1
+        self._status.last_received_at = datetime.datetime.now(datetime.UTC)
         if self._latest is not None:
             log.info("Skipping %s, a newer image arrived before it was analysed.", self._latest[0])
             self._status.skipped += 1
@@ -134,6 +152,28 @@ class Application(Module):
                     await self.analyse(*latest)
                 finally:
                     self._finished(*latest)
+                await self._update_state()
+
+    async def _watch_health(self) -> None:
+        # analysis updates the state itself; this catches images that stop arriving
+        while True:
+            await asyncio.sleep(10)
+            await self._update_state()
+
+    async def _update_state(self) -> None:
+        """Switch between READY and ERROR depending on the status. Leaves other states (closed, starting, local)
+        alone. A manual reset_error() goes back to READY; the next check sets ERROR again if the cause is still
+        there."""
+        error = "; ".join(self._status.health_errors(self._error_after_failures, self._stale_after))
+        state = await self.get_state()
+        if error:
+            if state == ModuleState.READY or (state == ModuleState.ERROR and error != self._health_error):
+                log.error("Module unhealthy: %s", error)
+                await self.set_state(ModuleState.ERROR, error)
+        elif self._health_error and state == ModuleState.ERROR:
+            log.info("Module healthy again.")
+            await self.set_state(ModuleState.READY, "")
+        self._health_error = error
 
     async def _load(self, filename: str, local: bool) -> RawImage:
         if local:
@@ -153,10 +193,12 @@ class Application(Module):
         except Exception as e:
             log.exception("Analysing %s failed.", filename)
             self._status.failed += 1
+            self._status.consecutive_failures += 1
             self._status.last_error = f"{Path(filename).name}: {type(e).__name__}: {e}"
             self._status.last_error_at = datetime.datetime.now(datetime.UTC)
             return False
 
+        self._status.consecutive_failures = 0
         self._status.last_file = filename
         self._server.set_frame(frame)
         if result is None:
