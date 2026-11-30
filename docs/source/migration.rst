@@ -44,7 +44,9 @@ the package; ``catalog.filepath: data/catalog_v50.csv`` still finds it.
 5. **Bayer pattern.** 1.x hardcoded the day pipeline's debayering (RGGB at the array origin). It now comes
    from the ``BAYERPAT``/``COLORTYP`` header keywords (honouring ``ROWORDER``) or ``camera.bayer``.
 
-6. **Units.** ``/query/area`` gained ``fraction`` (0-1); ``value`` stays in percent but is deprecated.
+6. **Queries.** The ``/query/*`` routes are gone. Use the pyobs interface ``ICloudCover``
+   (``get_cloud_cover(alt, az, radius)`` and its state) instead; it answers in fractions (0-1), not percent, and
+   takes alt/az only (convert ra/dec in the caller).
 
 7. **Measurement log.** ``influxdb-client`` is no longer installed by default: a config with
    ``logger: {type: influx, ...}`` needs ``pyobs-allsky-cloudcover[influx]``. ``logger.type`` has no default

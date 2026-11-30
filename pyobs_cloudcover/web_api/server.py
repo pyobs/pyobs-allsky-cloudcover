@@ -63,11 +63,6 @@ class Server:
         self._app = web.Application()
         self._app.add_routes(
             [
-                web.get("/query/point", self._point_query),
-                web.get("/query/area", self._area_query),
-                web.get("/query/limiting_magnitude", self._lim_mag_point),
-                web.get("/query/limiting_magnitude/area", self._lim_mag_area),
-                web.get("/query/extinction", self._extinction),
                 web.get("/status", self._status_route),
                 web.get("/weather", self._weather),
                 web.get("/cloud_map.png", self._cloud_map_png),
@@ -112,50 +107,6 @@ class Server:
             if reason:
                 result["reason"] = reason
         return result
-
-    def _position(self, request: web.Request) -> tuple[float, float]:
-        q = request.rel_url.query
-
-        def get(key: str) -> float | None:
-            return float(q[key]) if key in q else None
-
-        return self._query_executor.altaz(get("ra"), get("dec"), get("alt"), get("az"))
-
-    async def _lim_mag_point(self, request: web.Request) -> web.Response:
-        try:
-            alt, az = self._position(request)
-        except ValueError:
-            if self._query_executor.measurement is None:
-                return web.json_response({"value": None, **self._common()})
-            return web.HTTPBadRequest()
-        return web.json_response({"value": self._query_executor.limiting_magnitude(alt, az), **self._common()})
-
-    async def _lim_mag_area(self, request: web.Request) -> web.Response:
-        if "radius" not in request.rel_url.query:
-            return web.HTTPBadRequest()
-        radius = float(request.rel_url.query["radius"])
-        try:
-            alt, az = self._position(request)
-        except ValueError:
-            if self._query_executor.measurement is None:
-                return web.json_response({"mean": None, "min": None, "max": None, **self._common()})
-            return web.HTTPBadRequest()
-        stats: dict[str, float | None] = {"mean": None, "min": None, "max": None}
-        stats.update(self._query_executor.limiting_magnitude_area(alt, az, radius) or {})
-        return web.json_response({**stats, **self._common()})
-
-    async def _extinction(self, request: web.Request) -> web.Response:
-        q = request.rel_url.query
-        radius = float(q["radius"]) if "radius" in q else None
-        try:
-            alt, az = self._position(request)
-        except ValueError:
-            if self._query_executor.measurement is None:
-                return web.json_response({"value": None, **self._common()})
-            return web.HTTPBadRequest()
-        m = self._query_executor.measurement
-        extra = {"sky_brightness": m.sky_brightness, "zero_point": m.zero_point} if m else {}
-        return web.json_response({"value": self._query_executor.extinction(alt, az, radius), **extra, **self._common()})
 
     async def _weather(self, request: web.Request) -> web.Response:
         """A flat snapshot for weather aggregators (e.g. pyobs-weather's JSON station): ISO time, cloud cover in
@@ -319,52 +270,3 @@ class Server:
         if self._runner is not None:
             await self._runner.cleanup()
             self._runner = None
-
-    async def _point_query(self, request: web.Request) -> web.Response:
-        if "ra" in request.rel_url.query and "dec" in request.rel_url.query:
-            ra = float(request.rel_url.query["ra"])
-            dec = float(request.rel_url.query["dec"])
-
-            cover = self._query_executor.point_query_radec(ra, dec)
-        elif "alt" in request.rel_url.query and "az" in request.rel_url.query:
-            alt = float(request.rel_url.query["alt"])
-            az = float(request.rel_url.query["az"])
-
-            cover = self._query_executor.point_query_altaz(alt, az)
-        else:
-            return web.HTTPBadRequest()
-
-        obs_time = self._query_executor.get_obs_time()
-
-        return web.json_response({"value": cover, **self._common(), "obs_time": obs_time})
-
-    async def _area_query(self, request: web.Request) -> web.Response:
-        if "radius" in request.rel_url.query:
-            radius = float(request.rel_url.query["radius"])
-        else:
-            return web.HTTPBadRequest()
-
-        if "ra" in request.rel_url.query and "dec" in request.rel_url.query:
-            ra = float(request.rel_url.query["ra"])
-            dec = float(request.rel_url.query["dec"])
-
-            cover = self._query_executor.area_query_radec(ra, dec, radius)
-        elif "alt" in request.rel_url.query and "az" in request.rel_url.query:
-            alt = float(request.rel_url.query["alt"])
-            az = float(request.rel_url.query["az"])
-
-            cover = self._query_executor.area_query_altaz(alt, az, radius)
-        else:
-            return web.HTTPBadRequest()
-
-        obs_time = self._query_executor.get_obs_time()
-
-        # 'value' is in percent for compatibility with 1.x clients; 'fraction' is 0..1 like everything else
-        return web.json_response(
-            {
-                "value": None if cover is None else 100.0 * cover,
-                "fraction": cover,
-                **self._common(),
-                "obs_time": obs_time,
-            }
-        )

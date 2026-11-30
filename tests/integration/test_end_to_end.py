@@ -79,14 +79,13 @@ async def test_watched_directory_to_influx_and_api(preset: str, tmp_path: Path, 
         assert clear["cloud_total"]["cloudcover"] < 0.3
         assert clear["coverage"]["coverage-change"] > 0.4  # most of the sky cleared up
 
-        # the API answers for the latest (clear) frame
-        area = await get(unused_tcp_port, "/query/area?alt=90&az=0&radius=60")
-        assert area["obs_time"] == t2.timestamp()
-        assert area["fraction"] < 0.3 and area["value"] == pytest.approx(100 * area["fraction"])
-        point = await get(unused_tcp_port, "/query/point?alt=60&az=200")
-        assert point["value"] in (True, False)
-        lim = await get(unused_tcp_port, "/query/limiting_magnitude/area?alt=90&az=0&radius=30")
-        assert lim["pipeline"] == "night" and 3 < lim["mean"] < 8
+        # the module answers for the latest (clear) frame
+        assert app._query_executor.get_obs_time() == t2.timestamp()
+        cover = await app.get_cloud_cover(90, 0, 60)
+        assert cover is not None and cover < 0.3
+        assert await app.get_cloud_cover(60, 200) in (0.0, 1.0, None)
+        weather = await get(unused_tcp_port, "/weather")
+        assert weather["pipeline"] == "night" and 3 < weather["lim_mag"] < 8
         status = await get(unused_tcp_port, "/status")
         assert status["frames"]["analysed"] == 2 and status["frames"]["failed"] == 0
         assert status["pipeline"] == "night" and status["last_obs_time"] == t2.isoformat()

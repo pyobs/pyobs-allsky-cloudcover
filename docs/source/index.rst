@@ -171,21 +171,11 @@ altitude, too few stars, ...) is not a failure. A manual error reset only lasts 
 Web service
 ***********
 
-All positions are degrees, either ``alt``/``az`` or ``ra``/``dec``. Every query answer has ``obs_time`` (Unix
-time of the image the answer is based on), ``pipeline`` (``night``/``day``) and, if the latest image gave no
-result, ``reason``.
+The HTTP service is for dashboards and simple clients. Queries for a position or an area are not served here
+any more: use the pyobs interface ``ICloudCover`` (see "pyobs interface" above). ``/weather`` and the other
+answers have ``obs_time`` (Unix time of the image the answer is based on), ``pipeline`` (``night``/``day``) and,
+if the latest image gave no result, ``reason``.
 
-``/query/point?alt=..&az=..``
-    ``value``: whether the analysed position closest to the given one is cloudy (null if unknown).
-``/query/area?alt=..&az=..&radius=..``
-    ``fraction``: cloudy fraction (0-1) within ``radius``; ``value``: the same in percent (deprecated).
-``/query/limiting_magnitude?alt=..&az=..``
-    ``value``: limiting magnitude (V) at the closest analysed position (night only).
-``/query/limiting_magnitude/area?alt=..&az=..&radius=..``
-    ``mean``, ``min``, ``max`` of the limiting magnitude within ``radius``.
-``/query/extinction?alt=..&az=..[&radius=..]``
-    ``value``: cloud extinction (mag) at the closest position, or the mean within ``radius``; also
-    ``sky_brightness`` (zenith, mag/arcsec^2) and ``zero_point`` (photometric mode, night only).
 ``/weather``
     A flat snapshot for weather aggregators such as pyobs-weather's JSON station: ``time`` (ISO, UTC),
     ``clouds`` and ``clouds_zenith`` (percent, above 30 deg and within 10 deg of the zenith), ``skymag``,

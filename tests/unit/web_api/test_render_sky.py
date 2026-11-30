@@ -86,7 +86,7 @@ def test_eight_bit_images_are_shown_unstretched() -> None:
 
 @pytest.mark.asyncio
 async def test_sky_route(aiohttp_client, observer: Observer) -> None:  # type: ignore[no-untyped-def]
-    server = Server(CoverageQueryExecutor(observer), clock=lambda: T + datetime.timedelta(minutes=1))
+    server = Server(CoverageQueryExecutor(), clock=lambda: T + datetime.timedelta(minutes=1))
     client = await aiohttp_client(server._app)
     assert "X-Placeholder" in (await client.get("/sky.png")).headers  # no frame yet
     server.set_frame(Frame(np.full((H, W, 3), 100.0), T, saturation=255.0))

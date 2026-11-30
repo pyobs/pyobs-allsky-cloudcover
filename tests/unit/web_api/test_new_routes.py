@@ -31,28 +31,9 @@ def night_result() -> CloudCoverageInfo:
 
 @pytest.fixture
 def server(observer: Observer) -> Server:
-    s = Server(CoverageQueryExecutor(observer), clock=lambda: T + datetime.timedelta(minutes=1))
+    s = Server(CoverageQueryExecutor(), clock=lambda: T + datetime.timedelta(minutes=1))
     s.set_measurement(night_result())
     return s
-
-
-@pytest.mark.asyncio
-async def test_limiting_magnitude_routes(aiohttp_client, server: Server) -> None:  # type: ignore[no-untyped-def]
-    client = await aiohttp_client(server._app)
-    west = await (await client.get("/query/limiting_magnitude?alt=45&az=270")).json()
-    assert west["value"] == 6.0 and west["pipeline"] == "night" and west["obs_time"] == T.timestamp()
-    east = await (await client.get("/query/limiting_magnitude/area?alt=45&az=90&radius=10")).json()
-    assert east["mean"] == east["min"] == east["max"] == 3.0
-    radec = await (await client.get("/query/limiting_magnitude?ra=100&dec=-30")).json()
-    assert radec["value"] in (3.0, 6.0)
-    assert (await client.get("/query/limiting_magnitude/area?alt=45&az=90")).status == 400
-
-
-@pytest.mark.asyncio
-async def test_existing_routes_gain_pipeline(aiohttp_client, server: Server) -> None:  # type: ignore[no-untyped-def]
-    client = await aiohttp_client(server._app)
-    point = await (await client.get("/query/point?alt=45&az=90")).json()
-    assert point["value"] is True and point["pipeline"] == "night"
 
 
 @pytest.mark.asyncio
@@ -72,20 +53,20 @@ async def test_png_maps(aiohttp_client, server: Server) -> None:  # type: ignore
 
 @pytest.mark.asyncio
 async def test_status_and_reason(aiohttp_client, observer: Observer) -> None:  # type: ignore[no-untyped-def]
-    server = Server(CoverageQueryExecutor(observer), clock=lambda: T + datetime.timedelta(minutes=1))
+    server = Server(CoverageQueryExecutor(), clock=lambda: T + datetime.timedelta(minutes=1))
     status = ModuleStatus(received=3, without_result=1, last_reason="no pipeline for the sun at -10.0 deg")
     server.set_status_provider(status.to_dict)
     client = await aiohttp_client(server._app)
     data = await (await client.get("/status")).json()
     assert data["frames"]["received"] == 3 and data["reason"].startswith("no pipeline")
-    point = await (await client.get("/query/point?alt=90&az=0")).json()
-    assert point["value"] is None and "no pipeline" in point["reason"]
+    weather = await client.get("/weather")
+    assert weather.status == 503 and "no pipeline" in (await weather.json())["reason"]
     assert "X-Placeholder" in (await client.get("/cloud_map.png")).headers
 
 
 @pytest.mark.asyncio
 async def test_placeholder_says_what_it_is_waiting_for(aiohttp_client, observer: Observer) -> None:  # type: ignore[no-untyped-def]
-    server = Server(CoverageQueryExecutor(observer), clock=lambda: T + datetime.timedelta(minutes=1))
+    server = Server(CoverageQueryExecutor(), clock=lambda: T + datetime.timedelta(minutes=1))
     server.set_status_provider(ModuleStatus(last_reason="no pipeline for the sun at 30.0 deg").to_dict)
     server.set_frame(Frame(np.zeros((100, 100)), T))
     server.set_schedule(AnalysisSchedule({"night": Interval(None, -18)}))
@@ -100,13 +81,9 @@ async def test_extinction_route(aiohttp_client, observer: Observer) -> None:  # 
     grid = info.cloud_cover_query.grid
     info.extinction_query = SkyPixelQuery(grid, np.where(np.rad2deg(grid.az) > 180, 0.0, 2.0))
     info.zero_point, info.sky_brightness = 10.0, 21.3
-    server = Server(CoverageQueryExecutor(observer), clock=lambda: T + datetime.timedelta(minutes=1))
+    server = Server(CoverageQueryExecutor(), clock=lambda: T + datetime.timedelta(minutes=1))
     server.set_measurement(info)
     client = await aiohttp_client(server._app)
-    east = await (await client.get("/query/extinction?alt=45&az=90")).json()
-    assert east["value"] == 2.0 and east["sky_brightness"] == 21.3 and east["zero_point"] == 10.0
-    west = await (await client.get("/query/extinction?alt=45&az=270&radius=10")).json()
-    assert west["value"] == 0.0
     response = await client.get("/extinction.png")
     assert response.status == 200 and response.content_type == "image/png"
     rgb = np.asarray(Image.open(io.BytesIO(await response.read())).convert("RGB")).astype(int)
@@ -162,14 +139,14 @@ async def test_weather_route(aiohttp_client, server: Server, observer: Observer)
     assert 0 <= data["clouds"] <= 100 and data["lim_mag"] is not None
     assert data["skymag"] is None  # no photometric mode in this result
 
-    empty_server = Server(CoverageQueryExecutor(observer), clock=lambda: T + datetime.timedelta(minutes=1))
+    empty_server = Server(CoverageQueryExecutor(), clock=lambda: T + datetime.timedelta(minutes=1))
     empty = await aiohttp_client(empty_server._app)
     assert (await empty.get("/weather")).status == 503
 
 
 @pytest.mark.asyncio
 async def test_images_carry_the_time_of_the_newest_camera_image(aiohttp_client, observer: Observer) -> None:  # type: ignore[no-untyped-def]
-    server = Server(CoverageQueryExecutor(observer), clock=lambda: T + datetime.timedelta(minutes=1))
+    server = Server(CoverageQueryExecutor(), clock=lambda: T + datetime.timedelta(minutes=1))
     client = await aiohttp_client(server._app)
     assert "Last-Modified" not in (await client.get("/image.png")).headers  # no image yet
     server.set_frame(Frame(np.zeros((100, 100)), T))

@@ -83,7 +83,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         self._image_sender = image_sender
         self._camera = CameraProfile(camera)
 
-        self._query_executor = CoverageQueryExecutor(self.observer)
+        self._query_executor = CoverageQueryExecutor()
         self._server = Server(query_executor=self._query_executor, **ServerConfig.model_validate(server).model_dump())
 
         measurement_logger_factory = MeasurementLoggerFactory(self.observer)
