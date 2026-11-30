@@ -1,24 +1,25 @@
 # Cloudcover vs. pyobs-core: what to reuse, what to move
 
-Survey of `pyobs_cloudcover` (about 8k lines, state of `e087866`) against `pyobs-core` (`develop`, 2.32.0).
-Not a plan, just the findings and a proposed order.
+Survey of `pyobs_cloudcover` against `pyobs-core`. First written against core 2.32.0 and cloudcover `e087866`;
+items 1, 6, 7 and 8 are done since (core 2.33.0 added `ICloudCover`). Not a plan, just the findings and what is
+left. The design of the interface is in `pyobs-core/specs/design/icloudcover.md`.
 
 ## Summary
 
 The overlap is smaller than it looks. Most of cloudcover is all-sky specific (world models, star
-matching, limiting magnitude, photometric calibration, rendering, simulator) and has no counterpart in core.
+matching, limiting magnitude, photometric calibration, simulator) and has no counterpart in core.
 The real duplicates are infrastructure (1-7), plus one gap where core needs something new (8):
 
 | # | Cloudcover | Core | Action |
 |---|---|---|---|
-| 1 | hand-written factories with hardcoded class names | `pyobs.object.get_object` | **Use core** (done for world models) |
+| 1 | hand-written factories with hardcoded class names | `pyobs.object.get_object` | **Done** (world models use `get_object`, the others are gone) |
 | 2 | `ingest/watcher.py` (`DirectoryWatcher`) | `ImageWatcherCamera` | **Use core for FITS**, keep watcher for the rest (or extend core) |
-| 3 | `measurement_log/` strategies + retry queue | `pyobs.utils.publisher.Publisher` | **Move into core** as an Influx publisher + buffered publisher |
+| 3 | `measurement_log/` strategies + retry queue | `pyobs.utils.publisher.Publisher` | **Move into core** as an Influx publisher + buffered publisher (smaller now, see 3) |
 | 4 | `camera/bayer.py` | nothing | **Move into core** as a `Debayer` processor + header helper |
 | 5 | `obs_time.py` | nothing comparable | **Move into core** (`pyobs.utils.fits` or `pyobs.utils.time`) |
-| 6 | `status.py`, HTTP `/status` only | `Module.set_state` / `set_error_string` | **Use core** in addition to `/status` (done) |
-| 7 | pydantic validate, then `model_dump()` to dicts | `pyobs_model_validate`, `pydantic_to_schema` | **Use core**, pass models not dicts |
-| 8 | results only over HTTP (`/query/*`, `/weather`) | interfaces + module state | **New interface in core** (`ICloudCover`), if anyone queries it |
+| 6 | `status.py` | `Module.set_state` / `set_error_string` | **Done** |
+| 7 | pydantic validate, then `model_dump()` to dicts | `pyobs_model_validate`, `pydantic_to_schema` | **Mostly done** (pipelines, no factories); logger config still dumped to a dict |
+| 8 | results only over HTTP | interfaces + module state | **Done**: `ICloudCover` in core 2.33.0, HTTP server removed |
 
 Everything else should stay in cloudcover (see the last section for why).
 
@@ -53,15 +54,10 @@ Also done: deleted seven factories that only wrapped one constructor call (`XFac
 `LimMagnitudeMapGeneratorFactory`, `PreprocessorFactory`, `CatalogConstructorFactory`, `ServerFactory`. The
 constructors are called directly in `application.py` and the day/night `pipeline_factory.py`. No config change.
 
-The remaining factories, and why they weren't removed in this pass (they go with 7, see there):
-
-- `FieldEvaluatorFactory`: a real `type:` lookup (8 types, two need the observer). Could use `get_object`, but
-  `class:` would break every `measurement_log` config for no current need. Stays.
-- `MeasurementLogFactory` (`type: influx|memory|none`): goes away with the publishers (see 3).
-- `StarReverseMatcherFactory`: picks one of two matchers and builds the detector for one of them. Internal
-  choice, stays.
-- `PipelineControllerFactory`, `DayPipelineFactory`, `NightPipelineFactory`, `MeasurementLoggerFactory`: real
-  assembly of several parts, not lookups.
+Done later: `FieldEvaluatorFactory` and `MeasurementLoggerFactory` went with the field evaluators, and the
+pipeline factories and `StarReverseMatcherFactory` were replaced by `from_options`/`from_config`/
+`create_star_matcher` (see 7). Only `MeasurementLogFactory` (`type: influx|memory|none`) is left; it goes
+with the publishers (3).
 
 ## 2. Image ingestion: `ImageWatcherCamera` instead of `DirectoryWatcher`
 
@@ -105,6 +101,10 @@ queue with exponential backoff and drop-oldest, which core lacks.
 Core's only Influx code is `pyobs.utils.influxdb.InfluxHandler`, a `logging.Handler` for log records. Not
 reusable for measurements.
 
+Since the field evaluators are gone, the cloudcover side is small: one point per image with the numbers of
+`CloudCoverState` (`state_fields()`), written by `Influx` (one measurement name, `logger.measurement`) through
+`MeasurementLogger`'s queue.
+
 Proposal for core:
 
 - `InfluxPublisher(url, org, bucket, token, measurement, timeout)`, writing `kwargs` as fields
@@ -112,9 +112,9 @@ Proposal for core:
 - `BufferedPublisher(publisher, max_queue, retry_min, retry_max)`: wraps any publisher with cloudcover's
   queue/backoff logic, so a down InfluxDB never blocks or crashes a module. Useful for `Seeing` too.
 
-Then cloudcover keeps only `Measurement`/field evaluators (cloud-specific) and calls the publisher once per
-measurement name. Deletes `logger_strategies/` and most of `measurment_logger.py`. `MemoryLog`/`NullLog` become
-test doubles or `MultiPublisher([])`.
+Then cloudcover calls the publisher once per image with `**state_fields(state)` and deletes `logger_strategies/`
+and `measurment_logger.py`. `MemoryLog`/`NullLog` become test doubles or `MultiPublisher([])`. Not verified
+against a real InfluxDB yet (`test_real_influxdb` needs Docker and has never been run).
 
 Open question: core's `Publisher.__call__` has no explicit timestamp. Cloudcover needs `obs_time` (not "now").
 Either pass it as a reserved `time=` kwarg that `InfluxPublisher` understands, or add an optional `time`
@@ -152,86 +152,41 @@ Small, self-contained, tested. Candidate home: `pyobs.utils.fits`.
 
 ## 6. Module state
 
-Cloudcover reports errors only via its own HTTP `/status`. It never calls `set_state`/`set_error_string`, so
-pyobs-gui and pyobs-web-admin show it as healthy while every frame fails. Set an error string after N
-consecutive failures and clear it on the next result. Small, cloudcover-only change.
-
 Done: ERROR after `error_after_failures` (3) failed frames in a row, and, if `stale_after` is set, when no new
 image arrived for that long. Back to READY on its own. Frames without result don't count. Other states (closed,
-starting, local) are left alone.
+starting, local) are left alone. This replaces the old HTTP `/status`.
 
 ## 7. Config validation
 
-`application.py` validates with pydantic and immediately throws the model away:
-`ServerConfig.model_validate(server).model_dump()`, then the factory reads the dict again. The pipeline options
-use a second style (hand-written `from_dict` classes with `float()` coercion), and `AlignOptions` a third.
+Done: all `*Options` are pydantic models (`extra="forbid"`), the 1.x legacy detection is gone, `PipelinesConfig`
+validates the `pipelines` section, and the factory classes are replaced by `NightPipeline.from_options`,
+`DayPipeline.from_options`, `PipelineController.from_config` and `create_star_matcher`. Still open: the
+`measurement_log` config is dumped to a dict before `MeasurementLogFactory` reads it. That goes away with 3.
+Core could also validate with `pyobs_model_validate` and produce GUI schemas with `pydantic_to_schema`; not
+needed so far.
 
-Core can validate pydantic models with object context (`pyobs_model_validate`) and turn them into GUI schemas
-(`pydantic_to_schema`). Passing the models through instead of dicts, and moving the `*Options` classes to
-pydantic, removes a layer of duplicated defaults. This is cloudcover-internal; nothing moves to core.
+## 8. Results over comm: `ICloudCover`
 
-Done (pipelines): all `*Options` are pydantic models (`extra="forbid"`), the 1.x legacy detection is gone
-(and with it `ImageMasker`, `Preprocessor` flip/mask, `DayPipeline.force_bayer`), `PipelinesConfig` in `config.py`
-validates the `pipelines` section. `NightPipelineFactory`, `DayPipelineFactory`, `PipelineControllerFactory` and
-`StarReverseMatcherFactory` are replaced by `NightPipeline.from_options`, `DayPipeline.from_options`,
-`PipelineController.from_config` and `create_star_matcher`. Still open: server/measurement-log configs are still
-dumped to dicts, and `FieldEvaluatorFactory`/`MeasurementLoggerFactory`/`MeasurementLogFactory` stay until 3
-(the fixed field set decision goes with it).
+Done. `pyobs.interfaces.ICloudCover` (core 2.33.0) has `get_cloud_cover(alt, az, radius=0)` returning the cloud
+fraction in a circle (`None` if there is no recent result or less than `min_coverage` of the area has data) and a
+`CloudCoverState` (`total`, `zenith`, `sky_brightness`, `extinction`, `limiting_magnitude`, `pipeline`,
+`obs_time`) published after every result. `Application` implements it. The HTTP server (`/query/*`, `/weather`,
+`/status`, the dashboard images) is gone, and so are the configurable field evaluators. Details and the
+reasons: `pyobs-core/specs/design/icloudcover.md`.
 
-### Remove the remaining factories along with it
-
-Factory classes aren't the pyobs style. Core has exactly one (`EventFactory`, a static registry lookup that
-could be a function). Everywhere else it uses `class:` in the config plus `get_object`/`add_child_object`, and
-constructors that accept a config dict or a ready object (e.g. `Mastermind` building `TaskRunner` and the
-archives). The object that needs a part builds it; there's no separate builder.
-
-Most of cloudcover's remaining factories only exist to turn the hand-written `*Options.from_dict` classes into
-objects. Once the options are pydantic models and get passed through, they can go:
-
-| Factory | Replacement |
-|---|---|
-| `NightPipelineFactory`, `DayPipelineFactory` | pipeline `__init__` (or a `from_options` classmethod) takes its options model and builds its parts |
-| `PipelineControllerFactory` | `PipelineController` takes the `pipelines` config itself |
-| `StarReverseMatcherFactory` | plain function, or `type:` becomes `class:` |
-| `FieldEvaluatorFactory` | module-level dict `type` → class to keep configs working, or `class:` per field (breaks configs) |
-| `MeasurementLoggerFactory`, `MeasurementLogFactory` | replaced by the publishers (3) |
-
-Doing this separately from the pydantic switch would mean rewriting the same constructors twice.
-
-## 8. Results over comm: an `ICloudCover` interface
-
-Cloudcover implements no pyobs interface and sends no events. Its results are only reachable over its own HTTP
-server: sky queries (`/query/point`, `/query/area`, `/query/limiting_magnitude[/area]`, `/query/extinction`),
-the `/weather` snapshot, `/status`, and the dashboard images. For the rest of the pyobs system the module is a
-black box: a scheduler or `Mastermind` can't ask it whether a target is clear, and the GUI/web-admin see nothing.
-
-Proposal: a new interface in core, along the lines of `IWeather` (methods plus a `state` dataclass):
-
-- `state = CloudCoverState`: latest summary (`clouds`, `clouds_zenith`, `sky_brightness`, `extinction`,
-  `lim_mag`, `pipeline`, `obs_time`), pushed via `set_state` after every result. Fits together with 6.
-- Methods mirroring the queries: `get_cloud_cover(alt, az, radius=0)`, `get_limiting_magnitude(alt, az,
-  radius=0)`, `get_extinction(alt, az, radius=0)`. Alt/az only; ra/dec conversion is the caller's job, like
-  everywhere else in pyobs.
-
-HTTP would then only be needed for the dashboard images (and `/weather` until pyobs-weather can read the
-interface, see "Cloud cover as a weather sensor" below).
-
-Open: who calls `/query/*` today? Nothing under `~/code/pyobs` does. If nobody does, the interface is the
-replacement and the query routes can go. If something external does, keep them as a thin layer over the same
-methods. Check the access log before deciding.
+Open: `zenith_radius` (20 deg) and `min_coverage` (0.5) are guesses, never tried on real frames. A GUI widget
+and a "too cloudy" threshold in `Mastermind` or the scheduler are not built (see the plan, step 9, and the design
+doc).
 
 ## Optional, lower value
 
-- **Shared aiohttp server helper.** Core itself has four separate aiohttp setups (`Kiosk`, `HttpFileCache`,
-  `BaseVideo`, the `HttpServer` processor), each with its own `AppRunner`/`TCPSite`/stop code; cloudcover adds a
-  fifth. A small mixin in core would dedupe all of them. A core refactor first, cloudcover benefit is ~15 lines.
 - **Hot pixels.** `_replace_hot_pixels` (Bayer-safe median of same-colour neighbours) and
   `calibration/darks.py` could become a core `HotPixels` processor. Core's `Calibration` needs an archive and
   ccdproc and has no hot-pixel step. Only worth it if another camera needs it.
 - **Orientation.** Core's `Flip` processor has no rotation. `camera/orientation.py` could extend it. Tiny.
-- **Cloud cover as a weather sensor.** The `/weather` route feeds pyobs-weather over HTTP. If cloud cover
-  should show up in `IWeather`/FITS headers, `WeatherSensors` would need a cloud entry. That's a pyobs-weather
-  decision more than a core one.
+- **Cloud cover as a weather sensor.** Nothing feeds pyobs-weather any more (the `/weather` route is gone). If
+  cloud cover should show up in `IWeather`/FITS headers, `WeatherSensors` would need a cloud entry and
+  pyobs-weather would read `ICloudCover`. That's a pyobs-weather decision more than a core one.
 
 ## What should stay in cloudcover
 
@@ -246,16 +201,12 @@ methods. Check the access log before deciding.
 - **`RawImage`/`Frame` vs core `Image`.** Same data plus header, but core's layout is `(3, H, W)` and FITS
   centric; cloudcover's is `(H, W, 3)` with non-FITS inputs. Rewriting the pipelines around `Image` is a lot of
   churn for nothing measurable.
-- `sky_query.py`, catalogue handling, limiting magnitude, rendering, placeholders, simulator, CLI: all
-  domain-specific.
+- `sky_query.py`, catalogue handling, limiting magnitude, simulator, CLI: all domain-specific.
 
-## Suggested order
+## What is left, in order
 
-1. Factories to `get_object` (1, done for world models) and module state (6, done): cloudcover only, small.
-2. Docs: `ImageWatcherCamera` + `image_sender` as the FITS default (2A).
-3. Core: `InfluxPublisher` + `BufferedPublisher` (3), then switch cloudcover. Needs the timestamp decision.
-4. Core: `Debayer` processor + header helper (4), check the pyobs-asi `BAYERPAT` question on the way.
-5. Core: `parse_time` (5).
-6. `ICloudCover` (8), once it's clear who uses `/query/*`. Can go together with module state (6).
-7. Cloudcover config cleanup (7), together with removing the remaining factories. Whenever, but after 3 so the
-   measurement log factories are already gone.
+1. Docs: `ImageWatcherCamera` + `image_sender` as the FITS default (2A).
+2. Core: `InfluxPublisher` + `BufferedPublisher` (3), then switch cloudcover. Needs the timestamp decision.
+3. Core: `Debayer` processor + header helper (4), check the pyobs-asi `BAYERPAT` question on the way.
+4. Core: `parse_time` (5).
+5. Try `ICloudCover` on real frames and fix `zenith_radius` and `min_coverage`; then a GUI widget (plan step 9).
