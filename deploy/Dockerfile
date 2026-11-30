@@ -10,9 +10,9 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv PAT
 
 WORKDIR /app
 COPY pyproject.toml uv.lock Readme.md ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --extra influx --no-install-project
 COPY pyobs_cloudcover ./pyobs_cloudcover
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --extra influx
 
 RUN useradd --system --create-home pyobs
 USER pyobs

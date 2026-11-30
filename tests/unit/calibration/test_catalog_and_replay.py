@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import pytest
 from astropy.table import Table
 
 from pyobs_cloudcover.calibration.catalog import fetch_hipparcos
@@ -11,6 +12,7 @@ from pyobs_cloudcover.pipeline.night.catalog.altaz_catalog_loader import AltAzCa
 
 
 def test_fetch_hipparcos_writes_a_loadable_catalogue(tmp_path: Path) -> None:
+    pytest.importorskip("astroquery")
     table = Table(
         {"HIP": [1, 2, 3], "RAICRS": [10.0, 20.0, 30.0], "DEICRS": [-5.0, 0.0, 5.0], "Vmag": [6.8, 7.5, np.nan]}
     )

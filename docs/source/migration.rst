@@ -4,7 +4,8 @@ Migrating from 1.x
 Configs written for 1.x keep working: a ``pipelines.night.options.preprocessor`` section (or
 ``pipelines.day.options.mask_filepath``) marks a pipeline as 1.x style, and it is then run exactly as
 before (same detector, same limiting-magnitude estimator, same coordinate conventions), so tuned
-thresholds keep their meaning. The only differences are bug fixes (see the changelog). The bundled star
+thresholds keep their meaning. The only differences are bug fixes (see the changelog) and that writing to
+InfluxDB needs the ``influx`` extra (see 7. below). The bundled star
 catalogue moved into the package; ``catalog.filepath: data/catalog_v50.csv`` still finds it.
 
 The new style is recommended for new installations and needed for anything but the old camera setup.
@@ -49,3 +50,8 @@ To convert a 1.x config:
    from the ``BAYERPAT``/``COLORTYP`` header keywords (honouring ``ROWORDER``) or ``camera.bayer``.
 
 6. **Units.** ``/query/area`` gained ``fraction`` (0-1); ``value`` stays in percent but is deprecated.
+
+7. **Measurement log.** ``influxdb-client`` is no longer installed by default: a config with
+   ``logger: {type: influx, ...}`` needs ``pyobs-allsky-cloudcover[influx]``. ``logger.type`` has no default
+   any more (it was ``influx``), so a ``logger`` block must name its type. ``measurement_log`` itself is
+   optional; without it nothing is written.

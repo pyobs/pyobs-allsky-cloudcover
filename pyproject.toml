@@ -14,7 +14,6 @@ dependencies = [
     "astropy>=7.0.1,<9",
     "astroplan>=0.10.1,<0.11",
     "aiohttp>=3.11.18,<4",
-    "influxdb-client>=1.49.0",
     "opencv-python-headless>=4.10.0.84",
     "pydantic>=2.12.5",
     "pillow>=11.3.0",
@@ -22,6 +21,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# measurement_log.logger.type: influx
+influx = ["influxdb-client>=1.49.0"]
 # pyobs-cloudcover catalog: download a deeper star catalogue
 catalog = ["astroquery>=0.4.10"]
 # pyobs-cloudcover replay --plot

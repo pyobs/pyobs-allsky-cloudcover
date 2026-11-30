@@ -34,8 +34,8 @@ class Application(Module):
     def __init__(
         self,
         server: dict[str, Any],
-        measurement_log: dict[str, Any],
         pipelines: dict[str, dict[str, Any]],
+        measurement_log: dict[str, Any] | None = None,
         camera: dict[str, Any] | None = None,
         watch: dict[str, Any] | None = None,
         image_sender: str | None = None,
@@ -54,7 +54,7 @@ class Application(Module):
         self._server = server_factory(ServerConfig.model_validate(server).model_dump())
 
         measurement_logger_factory = MeasurementLoggerFactory(self.observer)
-        log_config = MeasurementLogConfig.model_validate(measurement_log).model_dump()
+        log_config = MeasurementLogConfig.model_validate(measurement_log or {}).model_dump()
         self._measurement_log = measurement_logger_factory(log_config)
 
         pipeline_controller_factory = PipelineControllerFactory(self.observer, self._camera)

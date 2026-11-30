@@ -3,7 +3,7 @@ pyobs-allsky-cloudcover
 
 A `pyobs <https://www.pyobs.org>`_ module that estimates cloud cover from all-sky camera images. It works with
 any camera, from a Raspberry Pi HQ camera to a cooled ZWO, mono or colour, at any resolution and bit depth: it
-picks images up from the directory your capture software writes into (or from a pyobs camera module), writes
+picks images up from the directory your capture software writes into (or from a pyobs camera module), can write
 cloud fractions to InfluxDB and answers queries over HTTP.
 
 .. toctree::
@@ -49,7 +49,8 @@ Twilight (in between)
     for the day method), so there is no result; ``/status`` says why.
 
 Images are analysed one at a time off the event loop; if the analysis falls behind, only the newest image is
-analysed. Results are queued for InfluxDB and retried if the database is down.
+analysed. If a measurement log is configured, results are queued for InfluxDB and retried if the database is
+down.
 
 
 Installation and running
@@ -59,6 +60,8 @@ Installation and running
 
     uv venv /opt/pyobs-cloudcover && uv pip install --python /opt/pyobs-cloudcover pyobs-allsky-cloudcover
     /opt/pyobs-cloudcover/bin/pyobs cloudcover.yaml
+
+Writing to InfluxDB needs the ``influx`` extra (``pyobs-allsky-cloudcover[influx]``).
 
 ``deploy/`` has a systemd unit and a Dockerfile. To set up a camera, see :doc:`calibration`.
 
@@ -76,7 +79,7 @@ of the simulator. In outline::
     camera:           # Bayer pattern, orientation, timestamps, dark, hot pixels, mask, world model
       ...
     server: {url: 0.0.0.0, port: 8080}
-    measurement_log:  # InfluxDB (or memory/none) and which fields to write
+    measurement_log:  # optional: which fields to compute and where to write them (type: influx, memory or none)
       logger: {type: influx, url: ..., bucket: ..., org: ..., token: ...}
       measurements:
         cloud_total: [{type: total, name: cloudcover}]

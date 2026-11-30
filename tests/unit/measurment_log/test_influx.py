@@ -1,9 +1,11 @@
 import datetime
 from unittest.mock import Mock
 
-import influxdb_client
+import pytest
 
-from pyobs_cloudcover.measurement_log.logger_strategies.influx import Influx
+influxdb_client = pytest.importorskip("influxdb_client")
+
+from pyobs_cloudcover.measurement_log.logger_strategies.influx import Influx  # noqa: E402
 
 
 def test_call():

@@ -26,7 +26,7 @@ class ServerConfig(BaseModel):
 class LoggerConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    type: Literal["influx", "memory", "none"] = "influx"
+    type: Literal["influx", "memory", "none"]
     url: str = ""
     bucket: str = ""
     org: str = ""
