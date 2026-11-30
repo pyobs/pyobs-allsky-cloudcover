@@ -88,9 +88,11 @@ def test_set_up_a_camera_with_the_cli(tmp_path: Path, capsys: pytest.CaptureFixt
     # the fitted model matches the real lens
     true = sim.world_model
     alt, az = np.meshgrid(np.deg2rad(np.linspace(20, 89, 10)), np.deg2rad(np.arange(0, 360, 30)))
-    from pyobs_cloudcover.world_model.world_model_factory import WorldModelFactory
+    from pyobs.object import get_object
 
-    model = WorldModelFactory(sim._observer)(fitted)
+    from pyobs_cloudcover.world_model import WorldModel
+
+    model = get_object(fitted, WorldModel)
     err = np.hypot(
         *(np.asarray(a) - np.asarray(b) for a, b in zip(true.altaz_to_pix(alt, az), model.altaz_to_pix(alt, az)))
     )

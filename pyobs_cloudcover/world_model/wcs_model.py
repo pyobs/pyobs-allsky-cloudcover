@@ -4,6 +4,7 @@ import numpy as np
 from astroplan import Observer
 from astropy import units as u
 from astropy.coordinates import Angle, SkyCoord
+from astropy.io import fits
 from astropy.wcs import WCS
 from numpy import typing as npt
 
@@ -12,12 +13,20 @@ from pyobs_cloudcover.world_model.world_model import WorldModel
 
 
 class WCSModel(WorldModel):
-    def __init__(self, wcs: WCS, observer: Observer, config_obs_time: datetime.datetime) -> None:
-        self._wcs = wcs
-        self._observer = observer
-        self._config_obs_time = config_obs_time
+    """World model from a FITS file with a WCS, plus DATE-OBS and the site in LATITUDE/LONGITUD/HEIGHT."""
 
-        self._ha_conv = HourAngleConverter(observer)
+    def __init__(self, file_path: str) -> None:
+        header = fits.getheader(file_path)
+
+        self._wcs = WCS(header=header)
+        self._config_obs_time = datetime.datetime.fromisoformat(header["DATE-OBS"])
+        self._observer = Observer(
+            latitude=header["LATITUDE"] * u.deg,
+            longitude=header["LONGITUD"] * u.deg,
+            elevation=header["HEIGHT"] * u.m,
+        )
+
+        self._ha_conv = HourAngleConverter(self._observer)
 
     def pix_to_altaz(self, x: npt.NDArray[np.float64] | float, y: npt.NDArray[np.float64] | float) -> \
             tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]] | tuple[float, float]:

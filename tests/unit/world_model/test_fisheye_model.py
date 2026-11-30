@@ -1,9 +1,8 @@
 import numpy as np
 import pytest
-from astroplan import Observer
+from pyobs.object import get_object
 
-from pyobs_cloudcover.world_model import FisheyeModel, SimpleModel
-from pyobs_cloudcover.world_model.world_model_factory import WorldModelFactory
+from pyobs_cloudcover.world_model import FisheyeModel, SimpleModel, WorldModel
 
 ALT = np.deg2rad(np.array([90.0, 80.0, 45.0, 20.0, 1.0]))
 AZ = np.deg2rad(np.array([0.0, 30.0, 135.0, 250.0, 359.0]))
@@ -54,7 +53,7 @@ def test_scaled_matches_binned_pixels() -> None:
 
 def test_factory_and_config_roundtrip() -> None:
     model = FisheyeModel(c_x=10, c_y=20, f=30, a0=0.5, projection="stereographic", parity=-1)
-    rebuilt = WorldModelFactory(Observer(latitude=0, longitude=0))(model.to_config())
+    rebuilt = get_object(model.to_config(), WorldModel)
     assert isinstance(rebuilt, FisheyeModel)
     np.testing.assert_allclose(rebuilt.altaz_to_pix(ALT, AZ), model.altaz_to_pix(ALT, AZ))
 

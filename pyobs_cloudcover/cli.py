@@ -124,12 +124,14 @@ def _plain(obj: Any) -> Any:
 
 
 def _model(config: dict[str, Any]) -> Any:
-    from pyobs_cloudcover.world_model.world_model_factory import WorldModelFactory
+    from pyobs.object import get_object
+
+    from pyobs_cloudcover.world_model import WorldModel
 
     model_config = (config.get("camera") or {}).get("world_model")
     if not model_config:
         raise SystemExit("The config's camera section needs a world_model (run 'calibrate' first)")
-    return WorldModelFactory(observer_from(config))(model_config)
+    return get_object(model_config, WorldModel)
 
 
 def cmd_mask(args: argparse.Namespace) -> int:

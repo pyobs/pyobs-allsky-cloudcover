@@ -7,6 +7,7 @@ from typing import Any
 
 from pyobs.events import Event, NewImageEvent
 from pyobs.modules import Module
+from pyobs.object import get_object
 
 from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.camera.reader import RawImage, from_fits_hdu, read_image
@@ -18,8 +19,9 @@ from pyobs_cloudcover.pipeline.intervall import Interval
 from pyobs_cloudcover.pipeline.pipeline_controller_factory import PipelineControllerFactory
 from pyobs_cloudcover.pipeline.schedule import AnalysisSchedule
 from pyobs_cloudcover.status import ModuleStatus
-from pyobs_cloudcover.web_api.server_factory import ServerFactory
-from pyobs_cloudcover.world_model.world_model_factory import WorldModelFactory
+from pyobs_cloudcover.web_api.coverage_query_executor import CoverageQueryExecutor
+from pyobs_cloudcover.web_api.server import Server
+from pyobs_cloudcover.world_model import WorldModel
 
 log = logging.getLogger(__name__)
 
@@ -50,8 +52,9 @@ class Application(Module):
         self._image_sender = image_sender
         self._camera = CameraProfile(camera)
 
-        server_factory = ServerFactory(self.observer)
-        self._server = server_factory(ServerConfig.model_validate(server).model_dump())
+        self._server = Server(
+            query_executor=CoverageQueryExecutor(self.observer), **ServerConfig.model_validate(server).model_dump()
+        )
 
         measurement_logger_factory = MeasurementLoggerFactory(self.observer)
         log_config = MeasurementLogConfig.model_validate(measurement_log or {}).model_dump()
@@ -73,7 +76,7 @@ class Application(Module):
         self._server.set_status_provider(self._status.to_dict)
         if self._camera.config.world_model:
             # for the north-up image (/sky.png); the night pipeline's per-frame alignment isn't applied there
-            self._server.set_world_model(WorldModelFactory(self.observer)(self._camera.config.world_model))
+            self._server.set_world_model(get_object(self._camera.config.world_model, WorldModel))
 
         self._watcher = DirectoryWatcher(watch, self._submit_file) if watch is not None else None
         if self._watcher is not None:

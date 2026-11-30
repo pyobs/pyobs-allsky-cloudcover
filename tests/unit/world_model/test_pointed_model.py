@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
+from pyobs.object import get_object
 
-from pyobs_cloudcover.world_model import PointedModel
-from pyobs_cloudcover.world_model.world_model_factory import WorldModelFactory
+from pyobs_cloudcover.world_model import PointedModel, WorldModel
 
 
 def _model(**kwargs: float) -> PointedModel:
@@ -56,10 +56,8 @@ def test_rectilinear_limit() -> None:
 
 
 def test_config_round_trip_through_factory() -> None:
-    from astroplan import Observer
-
     model = _model()
-    rebuilt = WorldModelFactory(Observer(latitude=-23.27, longitude=16.5))(model.to_config())
+    rebuilt = get_object(model.to_config(), WorldModel)
     assert isinstance(rebuilt, PointedModel)
     assert rebuilt.params() == model.params()
 
