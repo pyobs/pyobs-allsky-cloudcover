@@ -1,28 +1,24 @@
-from typing import Optional, List
 
 import numpy as np
 import numpy.typing as npt
 
 
-class CoverageChangeCalculator(object):
+class CoverageChangeCalculator:
     def __init__(self) -> None:
-        self._last_map: Optional[List[Optional[bool]]] = None
+        self._last_map: npt.NDArray[np.float64] | None = None
 
-    def __call__(self, new_map: List[Optional[bool]]) -> Optional[float]:
-        if self._last_map is None:
-            self._last_map = new_map
+    def __call__(self, new_map: npt.ArrayLike) -> float | None:
+        """Fraction of positions known in both maps whose cloud state changed. Maps hold 1.0/0.0/NaN."""
+        new = np.array(new_map, dtype=np.float64)
+
+        last = None if self._last_map is None else np.array(self._last_map, dtype=np.float64)
+        self._last_map = new
+        if last is None or last.shape != new.shape:
             return None
 
-        image_filter = np.array([(x is not None) and (y is not None) for x, y in zip(self._last_map, new_map)])
+        known = ~np.isnan(last) & ~np.isnan(new)
+        if not np.any(known):
+            return None
 
-        pixel_count = np.sum(image_filter)
-
-        changed_pixels = np.logical_xor(
-            np.array(new_map).astype(np.bool_)[image_filter],
-            np.array(self._last_map).astype(np.bool_)[image_filter]
-        )
-        change = np.sum(changed_pixels)/pixel_count
-
-        self._last_clouds = new_map
-
-        return float(change)
+        changed = np.logical_xor(new[known].astype(np.bool_), last[known].astype(np.bool_))
+        return float(np.mean(changed))

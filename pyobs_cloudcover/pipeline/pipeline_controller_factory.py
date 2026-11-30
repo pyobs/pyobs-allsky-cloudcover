@@ -1,7 +1,8 @@
-from typing import Dict, Any, List
+from typing import Any
 
 from astroplan import Observer
 
+from pyobs_cloudcover.camera.profile import CameraProfile
 from pyobs_cloudcover.pipeline.day.pipeline_factory import DayPipelineFactory
 from pyobs_cloudcover.pipeline.day.pipeline_options import DayPipelineOptions
 from pyobs_cloudcover.pipeline.intervall import Interval
@@ -9,18 +10,17 @@ from pyobs_cloudcover.pipeline.night.pipeline_factory import NightPipelineFactor
 from pyobs_cloudcover.pipeline.night.pipeline_options import NightPipelineOptions
 from pyobs_cloudcover.pipeline.pipeline import Pipeline
 from pyobs_cloudcover.pipeline.pipeline_controller import PipelineController
-from pyobs_cloudcover.world_model import WorldModel
 
 
-class PipelineControllerFactory(object):
-    def __init__(self, observer: Observer):
+class PipelineControllerFactory:
+    def __init__(self, observer: Observer, camera: CameraProfile | None = None):
         self._observer = observer
-        self._night_pipeline_factory = NightPipelineFactory(observer)
-        self._day_pipeline_factory = DayPipelineFactory(observer)
+        self._night_pipeline_factory = NightPipelineFactory(observer, camera)
+        self._day_pipeline_factory = DayPipelineFactory(observer, camera)
 
-    def __call__(self, pipline_configs: Dict[str, Dict[str, Any]]) -> PipelineController:
-        pipelines: List[Pipeline] = []
-        intervals: List[Interval] = []
+    def __call__(self, pipline_configs: dict[str, dict[str, Any]]) -> PipelineController:
+        pipelines: list[Pipeline] = []
+        intervals: list[Interval] = []
 
         for pipeline_type, pipeline_config in pipline_configs.items():
             if pipeline_type == 'day':
@@ -32,6 +32,6 @@ class PipelineControllerFactory(object):
             else:
                 raise ValueError(f"Pipeline type {pipeline_type} not implemented!")
 
-            intervals.append(Interval(**pipeline_config["alt_interval"]))
+            intervals.append(Interval(**pipeline_config.get("alt_interval", {})))
 
         return PipelineController(pipelines, intervals, self._observer)

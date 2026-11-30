@@ -1,15 +1,16 @@
 from __future__ import annotations
+
 from copy import copy
 
 import numpy as np
 import numpy.typing as npt
 
 
-class ImageMasker(object):
+class ImageMasker:
     def __init__(self, mask: npt.NDArray[np.bool_]) -> None:
         self._mask = mask
 
-    def __call__(self, image: npt.NDArray[np.float_]) -> npt.NDArray[np.float_]:
+    def __call__(self, image: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         masked_image = copy(image)
         masked_image *= self._mask
 

@@ -1,12 +1,13 @@
 from __future__ import annotations
-from typing import Dict, Any
+
+from typing import Any
 
 
-class AltAzGridOptions(object):
-    def __init__(self, point_number: int, limiting_altitude: float):
-        self.limiting_altitude = limiting_altitude
-        self.point_number = point_number
+class AltAzGridOptions:
+    def __init__(self, point_number: int = 100000, limiting_altitude: float = 30.0):
+        self.limiting_altitude = float(limiting_altitude)
+        self.point_number = int(float(point_number))
 
     @staticmethod
-    def from_dict(options: Dict[str, Any]) -> AltAzGridOptions:
-        return AltAzGridOptions(options["point_number"], options["limiting_altitude"])
+    def from_dict(options: dict[str, Any]) -> AltAzGridOptions:
+        return AltAzGridOptions(**options)

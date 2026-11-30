@@ -4,7 +4,7 @@ import numpy as np
 import numpy.typing as npt
 
 
-class StarDetector(object, metaclass=abc.ABCMeta):
+class StarDetector(metaclass=abc.ABCMeta):
     @abc.abstractmethod
-    def __call__(self, image: npt.NDArray[np.float_]) -> bool:
-        ...
+    def __call__(self, image: npt.NDArray[np.float64], median_limit: float | None = None) -> bool:
+        """Whether the window contains a star. Windows whose median exceeds ``median_limit`` never do."""
