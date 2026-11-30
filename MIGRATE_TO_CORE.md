@@ -7,7 +7,7 @@ Not a plan, just the findings and a proposed order.
 
 The overlap is smaller than it looks. Most of cloudcover is all-sky specific (world models, star
 matching, limiting magnitude, photometric calibration, rendering, simulator) and has no counterpart in core.
-The real duplicates are infrastructure:
+The real duplicates are infrastructure (1-7), plus one gap where core needs something new (8):
 
 | # | Cloudcover | Core | Action |
 |---|---|---|---|
@@ -18,6 +18,7 @@ The real duplicates are infrastructure:
 | 5 | `obs_time.py` | nothing comparable | **Move into core** (`pyobs.utils.fits` or `pyobs.utils.time`) |
 | 6 | `status.py`, HTTP `/status` only | `Module.set_state` / `set_error_string` | **Use core** in addition to `/status` |
 | 7 | pydantic validate, then `model_dump()` to dicts | `pyobs_model_validate`, `pydantic_to_schema` | **Use core**, pass models not dicts |
+| 8 | results only over HTTP (`/query/*`, `/weather`) | interfaces + module state | **New interface in core** (`ICloudCover`), if anyone queries it |
 
 Everything else should stay in cloudcover (see the last section for why).
 
@@ -185,6 +186,28 @@ objects. Once the options are pydantic models and get passed through, they can g
 
 Doing this separately from the pydantic switch would mean rewriting the same constructors twice.
 
+## 8. Results over comm: an `ICloudCover` interface
+
+Cloudcover implements no pyobs interface and sends no events. Its results are only reachable over its own HTTP
+server: sky queries (`/query/point`, `/query/area`, `/query/limiting_magnitude[/area]`, `/query/extinction`),
+the `/weather` snapshot, `/status`, and the dashboard images. For the rest of the pyobs system the module is a
+black box: a scheduler or `Mastermind` can't ask it whether a target is clear, and the GUI/web-admin see nothing.
+
+Proposal: a new interface in core, along the lines of `IWeather` (methods plus a `state` dataclass):
+
+- `state = CloudCoverState`: latest summary (`clouds`, `clouds_zenith`, `sky_brightness`, `extinction`,
+  `lim_mag`, `pipeline`, `obs_time`), pushed via `set_state` after every result. Fits together with 6.
+- Methods mirroring the queries: `get_cloud_cover(alt, az, radius=0)`, `get_limiting_magnitude(alt, az,
+  radius=0)`, `get_extinction(alt, az, radius=0)`. Alt/az only; ra/dec conversion is the caller's job, like
+  everywhere else in pyobs.
+
+HTTP would then only be needed for the dashboard images (and `/weather` until pyobs-weather can read the
+interface, see "Cloud cover as a weather sensor" below).
+
+Open: who calls `/query/*` today? Nothing under `~/code/pyobs` does. If nobody does, the interface is the
+replacement and the query routes can go. If something external does, keep them as a thin layer over the same
+methods. Check the access log before deciding.
+
 ## Optional, lower value
 
 - **Shared aiohttp server helper.** Core itself has four separate aiohttp setups (`Kiosk`, `HttpFileCache`,
@@ -221,5 +244,6 @@ Doing this separately from the pydantic switch would mean rewriting the same con
 3. Core: `InfluxPublisher` + `BufferedPublisher` (3), then switch cloudcover. Needs the timestamp decision.
 4. Core: `Debayer` processor + header helper (4), check the pyobs-asi `BAYERPAT` question on the way.
 5. Core: `parse_time` (5).
-6. Cloudcover config cleanup (7), together with removing the remaining factories. Whenever, but after 3 so the
+6. `ICloudCover` (8), once it's clear who uses `/query/*`. Can go together with module state (6).
+7. Cloudcover config cleanup (7), together with removing the remaining factories. Whenever, but after 3 so the
    measurement log factories are already gone.
