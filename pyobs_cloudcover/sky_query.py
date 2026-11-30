@@ -41,6 +41,14 @@ class SkyGrid:
     def tree(self) -> cKDTree:
         return cKDTree(self.xyz)
 
+    @functools.cached_property
+    def spacing(self) -> float:
+        """Typical angle (rad) between a position and its nearest neighbour; 0 for fewer than two positions."""
+        if len(self) < 2:
+            return 0.0
+        distances, _ = self.tree.query(self.xyz, k=2)
+        return float(chord_to_angle(float(np.median(distances[:, 1]))))
+
     def nearest(self, alt: float, az: float) -> int | None:
         if len(self) == 0:
             return None

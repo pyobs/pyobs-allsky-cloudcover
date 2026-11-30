@@ -17,6 +17,13 @@ watch:
 # error_after_failures: 3
 # stale_after: 600
 
+# The module implements pyobs' ICloudCover: get_cloud_cover(alt, az, radius) and a state with the cloud fraction
+# of the whole sky (total) and within zenith_radius degrees of the zenith (zenith). Both give None if less than
+# min_coverage of the positions in the area have a value (masked, no star data). Results older than stale_after
+# also give None.
+# zenith_radius: 20
+# min_coverage: 0.5
+
 # Everything specific to the camera. Placeholders: run `pyobs-cloudcover calibrate` on a few clear-night
 # images to fit the world model and build the mask (see docs, "Setting up a new camera").
 camera:
