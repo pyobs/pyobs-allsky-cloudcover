@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from astropy.io import fits
 from pyobs.images import Image
+from pyobs.utils.exceptions import InvalidArgumentError
 
 from pyobs_cloudcover.application import Application
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
@@ -203,3 +204,83 @@ def test_invalid_health_options() -> None:
         Application(image_sender="camera", server={"url": "127.0.0.1", "port": 0}, pipelines={}, error_after_failures=0)
     with pytest.raises(ValueError):
         Application(image_sender="camera", server={"url": "127.0.0.1", "port": 0}, pipelines={}, stale_after=0)
+
+
+@pytest.mark.asyncio
+async def test_open_publishes_placeholder_state() -> None:
+    from pyobs.interfaces import CloudCoverState, ICloudCover
+
+    app = make_app()
+    app.comm.set_state = AsyncMock()  # type: ignore[method-assign]
+    app._server.start = AsyncMock()  # type: ignore[method-assign]
+    await app.open()
+    interface, state = app.comm.set_state.call_args.args
+    assert interface is ICloudCover
+    assert isinstance(state, CloudCoverState)
+    assert state.total is None and state.zenith is None
+    await app.close()
+
+
+@pytest.mark.asyncio
+async def test_result_publishes_state_and_answers_queries() -> None:
+    from pyobs.interfaces import CloudCoverState, ICloudCover
+
+    app = make_app()
+    app.comm.set_state = AsyncMock()  # type: ignore[method-assign]
+    app._pipeline_controller = SlowPipeline(0.0)  # type: ignore[assignment]
+    app._vfs = AsyncMock()
+    app._vfs.read_image = AsyncMock(return_value=fake_image(5))
+
+    # nothing yet: None, but bad arguments still raise
+    assert await app.get_cloud_cover(60, 0, 5) is None
+    with pytest.raises(InvalidArgumentError):
+        await app.get_cloud_cover(100, 0)
+
+    assert await app.analyse("image.fits")
+
+    app.comm.set_state.assert_called_once()
+    interface, state = app.comm.set_state.call_args.args
+    assert interface is ICloudCover
+    assert isinstance(state, CloudCoverState)
+    assert state.total == 1.0
+    assert state.zenith is None  # no position within the zenith radius
+    assert await app.get_cloud_cover(60, 0, 5) == 1.0
+    assert await app.get_cloud_cover(60, 0) == 1.0
+    assert await app.get_cloud_cover(10, 90, 3) is None  # nothing there
+
+
+@pytest.mark.asyncio
+async def test_old_result_gives_none() -> None:
+    app = make_app()
+    app._stale_after = 60.0
+    app.comm.set_state = AsyncMock()  # type: ignore[method-assign]
+    app._pipeline_controller = SlowPipeline(0.0)  # type: ignore[assignment]
+    app._vfs = AsyncMock()
+    app._vfs.read_image = AsyncMock(return_value=fake_image(5))  # taken in March 2026
+    assert await app.analyse("image.fits")
+    assert await app.get_cloud_cover(60, 0, 5) is None
+
+
+@pytest.mark.asyncio
+async def test_publishing_failure_is_logged_not_raised(caplog: pytest.LogCaptureFixture) -> None:
+    app = make_app()
+    app.comm.set_state = AsyncMock(side_effect=RuntimeError("no comm"))  # type: ignore[method-assign]
+    app._pipeline_controller = SlowPipeline(0.0)  # type: ignore[assignment]
+    app._vfs = AsyncMock()
+    app._vfs.read_image = AsyncMock(return_value=fake_image(5))
+    assert await app.analyse("image.fits")
+    assert "Publishing the cloud cover state failed" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"zenith_radius": 0.0}, {"zenith_radius": 91.0}, {"min_coverage": -0.1}, {"min_coverage": 1.1}]
+)
+def test_invalid_state_config(kwargs: dict[str, float]) -> None:
+    with pytest.raises(ValueError):
+        Application(
+            image_sender="camera",
+            server={"url": "127.0.0.1", "port": 0},
+            pipelines={},
+            location=LOCATION,
+            **kwargs,
+        )

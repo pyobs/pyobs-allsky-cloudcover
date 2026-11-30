@@ -78,6 +78,8 @@ of the simulator. In outline::
       pattern: "*.fits"
     error_after_failures: 3   # optional, see "Module state"
     stale_after: 600          # optional, off by default
+    zenith_radius: 20         # optional, degrees around the zenith for the state's "zenith" value
+    min_coverage: 0.5         # optional, see "pyobs interface"
     camera:           # Bayer pattern, orientation, timestamps, dark, hot pixels, mask, world model
       ...
     server: {url: 0.0.0.0, port: 8080}
@@ -133,6 +135,23 @@ Day pipeline options
 ====================
 
 ``bin_size`` (2), ``cloud_map.threshold`` (colour ratio), ``sun_apparent_size``.
+
+pyobs interface
+===============
+
+The module implements ``pyobs.interfaces.ICloudCover`` (pyobs-core, design: ``specs/design/icloudcover.md``
+there).
+
+* ``get_cloud_cover(alt, az, radius=0)`` returns the cloud fraction (0 clear, 1 overcast) within ``radius``
+  degrees of the position, or ``None``. Radius 0 is a single position.
+* The state, published after every analysed image, has ``total`` (whole sky) and ``zenith`` (within
+  ``zenith_radius`` degrees of the zenith) cloud fractions, ``sky_brightness`` (night, V mag/arcsec^2),
+  ``extinction`` and ``limiting_magnitude`` (night, means over the sky), ``pipeline`` and ``obs_time``.
+
+A value is ``None`` if there is no result yet or it is older than ``stale_after``, or if less than
+``min_coverage`` (0.5) of the grid positions in the area have a value (masked, outside the image, no star
+data), so a masked horizon can't read as clear. Positions are counted, not area: the night grid is equal-area,
+the day grid is the image pixels, which weight the horizon somewhat more.
 
 Module state
 ============

@@ -6,12 +6,15 @@ from pathlib import Path
 from typing import Any
 
 from pyobs.events import Event, NewImageEvent
+from pyobs.interfaces import CloudCoverState, ICloudCover
 from pyobs.modules import Module
 from pyobs.object import get_object
 from pyobs.utils.enums import ModuleState
+from pyobs.utils.exceptions import InvalidArgumentError
 
 from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.camera.reader import RawImage, from_fits_hdu, read_image
+from pyobs_cloudcover.cloud_cover import build_state, fraction
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
 from pyobs_cloudcover.config import MeasurementLogConfig, PipelinesConfig, ServerConfig
 from pyobs_cloudcover.ingest.watcher import DirectoryWatcher
@@ -27,7 +30,7 @@ from pyobs_cloudcover.world_model import WorldModel
 log = logging.getLogger(__name__)
 
 
-class Application(Module):
+class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself mixes IModule and IConfig capabilities
     """Estimates cloud cover from all-sky images.
 
     Images come from a directory the capture software writes into (``watch``) and/or as ``NewImageEvent``
@@ -44,6 +47,8 @@ class Application(Module):
         image_sender: str | None = None,
         error_after_failures: int = 3,
         stale_after: float | None = None,
+        zenith_radius: float = 20.0,
+        min_coverage: float = 0.5,
         *args: Any,
         **kwargs: Any,
     ) -> None:
@@ -51,7 +56,11 @@ class Application(Module):
         Args:
             error_after_failures: Set the module state to ERROR after this many frames in a row failed.
             stale_after: Set the module state to ERROR if no new image arrived for this many seconds. Off if not
-                set, since some setups stop the camera during the day.
+                set, since some setups stop the camera during the day. Also the age after which ``get_cloud_cover``
+                returns None.
+            zenith_radius: Radius in degrees around the zenith for the ``zenith`` field of the state.
+            min_coverage: Share of the positions in an area that must have a value for ``get_cloud_cover`` (and the
+                state) to return a cloud fraction, otherwise None.
         """
 
         super().__init__(*args, **kwargs)
@@ -62,15 +71,20 @@ class Application(Module):
             raise ValueError("error_after_failures must be at least 1.")
         if stale_after is not None and stale_after <= 0:
             raise ValueError("stale_after must be positive.")
+        if not 0.0 < zenith_radius <= 90.0:
+            raise ValueError("zenith_radius must be in (0, 90].")
+        if not 0.0 <= min_coverage <= 1.0:
+            raise ValueError("min_coverage must be in [0, 1].")
+        self._zenith_radius = zenith_radius
+        self._min_coverage = min_coverage
         self._error_after_failures = error_after_failures
         self._stale_after = stale_after
         self._health_error = ""
         self._image_sender = image_sender
         self._camera = CameraProfile(camera)
 
-        self._server = Server(
-            query_executor=CoverageQueryExecutor(self.observer), **ServerConfig.model_validate(server).model_dump()
-        )
+        self._query_executor = CoverageQueryExecutor(self.observer)
+        self._server = Server(query_executor=self._query_executor, **ServerConfig.model_validate(server).model_dump())
 
         measurement_logger_factory = MeasurementLoggerFactory(self.observer)
         log_config = MeasurementLogConfig.model_validate(measurement_log or {}).model_dump()
@@ -105,6 +119,8 @@ class Application(Module):
 
     async def open(self) -> None:
         await super().open()
+        # Module.startup() complains about a stateful interface without published state
+        await self.comm.set_state(ICloudCover, CloudCoverState())
         await self._server.start()
 
         if self._image_sender is not None:
@@ -114,6 +130,24 @@ class Application(Module):
         await self._server.stop()
         await super().close()
         self._executor.shutdown(wait=False, cancel_futures=True)
+
+    async def get_cloud_cover(self, alt: float, az: float, radius: float = 0.0, **kwargs: Any) -> float | None:
+        info = self._query_executor.measurement
+        if info is not None and self._stale_after is not None:
+            if (datetime.datetime.now(datetime.UTC) - info.obs_time).total_seconds() > self._stale_after:
+                info = None
+        if info is None:
+            # still check the arguments, so a bad call fails the same way before the first result
+            if not -90.0 <= alt <= 90.0 or radius < 0.0:
+                raise InvalidArgumentError("alt must be in [-90, 90] and radius must not be negative.")
+            return None
+        return fraction(info.cloud_cover_query, alt, az, radius, self._min_coverage)
+
+    async def _publish_state(self, info: CloudCoverageInfo) -> None:
+        try:
+            await self.comm.set_state(ICloudCover, build_state(info, self._zenith_radius, self._min_coverage))
+        except Exception:
+            log.exception("Publishing the cloud cover state failed.")
 
     async def process_new_image(self, event: Event, sender: str) -> bool:
         if not isinstance(event, NewImageEvent):
@@ -213,6 +247,7 @@ class Application(Module):
         measurement, fields = result
         self._server.set_measurement(measurement)
         self._measurement_log.submit(fields, measurement.obs_time)
+        await self._publish_state(measurement)
         self._status.analysed += 1
         self._status.last_obs_time = measurement.obs_time
         self._status.last_result_at = datetime.datetime.now(datetime.UTC)
