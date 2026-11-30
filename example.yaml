@@ -55,11 +55,6 @@ camera:
     projection: equidistant
     parity: 1
 
-# Web service (see docs for the routes)
-server:
-  url: "0.0.0.0"
-  port: 8080
-
 # Influx DB (type: influx, memory or none)
 measurement_log:
   logger:

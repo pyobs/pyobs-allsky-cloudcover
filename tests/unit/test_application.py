@@ -21,7 +21,6 @@ LOCATION = {"longitude": 20.81, "latitude": -32.38, "elevation": 1760.0}
 def make_app() -> Application:
     return Application(
         image_sender="camera",
-        server={"url": "127.0.0.1", "port": 0},
         measurement_log={
             "logger": {"type": "memory"},
             "measurements": {"cloud": [{"type": "total", "name": "total"}]},
@@ -124,7 +123,7 @@ async def test_results_go_to_api_and_log() -> None:
     obs_time, fields = strategy.points[0]
     assert obs_time == datetime.datetime(2026, 3, 20, 22, 5, tzinfo=datetime.UTC)
     assert fields == {"cloud": {"total": 1.0}}
-    assert app._server._query_executor.get_obs_time() == obs_time.timestamp()
+    assert app._measurement is not None and app._measurement.obs_time == obs_time
 
 
 @pytest.mark.asyncio
@@ -201,9 +200,9 @@ def test_stale_images() -> None:
 
 def test_invalid_health_options() -> None:
     with pytest.raises(ValueError):
-        Application(image_sender="camera", server={"url": "127.0.0.1", "port": 0}, pipelines={}, error_after_failures=0)
+        Application(image_sender="camera", pipelines={}, error_after_failures=0)
     with pytest.raises(ValueError):
-        Application(image_sender="camera", server={"url": "127.0.0.1", "port": 0}, pipelines={}, stale_after=0)
+        Application(image_sender="camera", pipelines={}, stale_after=0)
 
 
 @pytest.mark.asyncio
@@ -212,7 +211,6 @@ async def test_open_publishes_placeholder_state() -> None:
 
     app = make_app()
     app.comm.set_state = AsyncMock()  # type: ignore[method-assign]
-    app._server.start = AsyncMock()  # type: ignore[method-assign]
     await app.open()
     interface, state = app.comm.set_state.call_args.args
     assert interface is ICloudCover
@@ -279,7 +277,6 @@ def test_invalid_state_config(kwargs: dict[str, float]) -> None:
     with pytest.raises(ValueError):
         Application(
             image_sender="camera",
-            server={"url": "127.0.0.1", "port": 0},
             pipelines={},
             location=LOCATION,
             **kwargs,

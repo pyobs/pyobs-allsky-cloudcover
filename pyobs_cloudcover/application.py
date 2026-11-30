@@ -8,7 +8,6 @@ from typing import Any
 from pyobs.events import Event, NewImageEvent
 from pyobs.interfaces import CloudCoverState, ICloudCover
 from pyobs.modules import Module
-from pyobs.object import get_object
 from pyobs.utils.enums import ModuleState
 from pyobs.utils.exceptions import InvalidArgumentError
 
@@ -16,16 +15,11 @@ from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.camera.reader import RawImage, from_fits_hdu, read_image
 from pyobs_cloudcover.cloud_cover import build_state, fraction
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
-from pyobs_cloudcover.config import MeasurementLogConfig, PipelinesConfig, ServerConfig
+from pyobs_cloudcover.config import MeasurementLogConfig, PipelinesConfig
 from pyobs_cloudcover.ingest.watcher import DirectoryWatcher
 from pyobs_cloudcover.measurement_log.measurment_logger_factory import MeasurementLoggerFactory
-from pyobs_cloudcover.pipeline.intervall import Interval
 from pyobs_cloudcover.pipeline.pipeline_controller import PipelineController
-from pyobs_cloudcover.pipeline.schedule import AnalysisSchedule
 from pyobs_cloudcover.status import ModuleStatus
-from pyobs_cloudcover.web_api.coverage_query_executor import CoverageQueryExecutor
-from pyobs_cloudcover.web_api.server import Server
-from pyobs_cloudcover.world_model import WorldModel
 
 log = logging.getLogger(__name__)
 
@@ -39,7 +33,6 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
 
     def __init__(
         self,
-        server: dict[str, Any],
         pipelines: dict[str, dict[str, Any]],
         measurement_log: dict[str, Any] | None = None,
         camera: dict[str, Any] | None = None,
@@ -83,8 +76,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         self._image_sender = image_sender
         self._camera = CameraProfile(camera)
 
-        self._query_executor = CoverageQueryExecutor(self.observer)
-        self._server = Server(query_executor=self._query_executor, **ServerConfig.model_validate(server).model_dump())
+        self._measurement: CloudCoverageInfo | None = None
 
         measurement_logger_factory = MeasurementLoggerFactory(self.observer)
         log_config = MeasurementLogConfig.model_validate(measurement_log or {}).model_dump()
@@ -92,23 +84,12 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
 
         pipeline_config = PipelinesConfig.model_validate(pipelines)
         self._pipeline_controller = PipelineController.from_config(pipeline_config, self.observer, self._camera)
-        intervals = {
-            name: Interval(**cfg.alt_interval.model_dump())
-            for name, cfg in (("day", pipeline_config.day), ("night", pipeline_config.night))
-            if cfg is not None
-        }
-        self._server.set_schedule(AnalysisSchedule(intervals))
-
         # the pipelines keep state between frames, so they run one at a time, off the event loop
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="cloudcover")
         self._latest: tuple[str, bool] | None = None
         self._new_image = asyncio.Event()
 
         self._status = ModuleStatus()
-        self._server.set_status_provider(self._status.to_dict)
-        if self._camera.config.world_model:
-            # for the north-up image (/sky.png); the night pipeline's per-frame alignment isn't applied there
-            self._server.set_world_model(get_object(self._camera.config.world_model, WorldModel))
 
         self._watcher = DirectoryWatcher(watch, self._submit_file) if watch is not None else None
         if self._watcher is not None:
@@ -121,18 +102,16 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         await super().open()
         # Module.startup() complains about a stateful interface without published state
         await self.comm.set_state(ICloudCover, CloudCoverState())
-        await self._server.start()
 
         if self._image_sender is not None:
             await self.comm.register_event(NewImageEvent, self.process_new_image)
 
     async def close(self) -> None:
-        await self._server.stop()
         await super().close()
         self._executor.shutdown(wait=False, cancel_futures=True)
 
     async def get_cloud_cover(self, alt: float, az: float, radius: float = 0.0, **kwargs: Any) -> float | None:
-        info = self._query_executor.measurement
+        info = self._measurement
         if info is not None and self._stale_after is not None:
             if (datetime.datetime.now(datetime.UTC) - info.obs_time).total_seconds() > self._stale_after:
                 info = None
@@ -236,7 +215,6 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
 
         self._status.consecutive_failures = 0
         self._status.last_file = filename
-        self._server.set_frame(frame)
         if result is None:
             reason = getattr(self._pipeline_controller, "last_reason", "") or "no result"
             log.info("No result for %s: %s.", filename, reason)
@@ -245,7 +223,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             return False
 
         measurement, fields = result
-        self._server.set_measurement(measurement)
+        self._measurement = measurement
         self._measurement_log.submit(fields, measurement.obs_time)
         await self._publish_state(measurement)
         self._status.analysed += 1

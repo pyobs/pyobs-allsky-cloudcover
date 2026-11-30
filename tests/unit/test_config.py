@@ -46,7 +46,6 @@ def test_config_errors_are_clear(tmp_path: Path) -> None:
         return c
 
     cases = {
-        "server.port": "eighty",
         "measurement_log.logger": {"type": "mongodb"},
         "measurement_log.measurements": {"m": [{"type": "sun", "name": "sun-coverage"}]},
         "pipelines": {"dusk": {}},

@@ -25,9 +25,6 @@ camera:
     - -28.0
     a0: 0.17453292519943295
     parity: 1
-server:
-  url: 0.0.0.0
-  port: 8080
 measurement_log:
   logger:
     type: influx
