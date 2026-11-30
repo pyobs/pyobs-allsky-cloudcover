@@ -4,7 +4,7 @@ pyobs-allsky-cloudcover
 A `pyobs <https://www.pyobs.org>`_ module that estimates cloud cover from all-sky camera images. It works with
 any camera, from a Raspberry Pi HQ camera to a cooled ZWO, mono or colour, at any resolution and bit depth: it
 picks images up from the directory your capture software writes into (or from a pyobs camera module), can write
-cloud fractions to InfluxDB and answers queries over HTTP.
+cloud fractions to InfluxDB and answers queries through the pyobs interface ``ICloudCover``.
 
 .. toctree::
    :maxdepth: 1
@@ -46,7 +46,7 @@ Day (sun above -6 deg in the examples)
 
 Twilight (in between)
     Neither method is reliable (a brighter sky looks like cloud to the night method, the sky loses its colour
-    for the day method), so there is no result; ``/status`` says why.
+    for the day method), so there is no result; the log says why.
 
 Images are analysed one at a time off the event loop; if the analysis falls behind, only the newest image is
 analysed. If a measurement log is configured, results are queued for InfluxDB and retried if the database is
@@ -82,7 +82,6 @@ of the simulator. In outline::
     min_coverage: 0.5         # optional, see "pyobs interface"
     camera:           # Bayer pattern, orientation, timestamps, dark, hot pixels, mask, world model
       ...
-    server: {url: 0.0.0.0, port: 8080}
     measurement_log:  # optional: which fields to compute and where to write them (type: influx, memory or none)
       logger: {type: influx, url: ..., bucket: ..., org: ..., token: ...}
       measurements:
@@ -166,33 +165,6 @@ string, when
 It goes back to ``ready`` on its own once the cause is gone. A frame without result (no pipeline for the sun's
 altitude, too few stars, ...) is not a failure. A manual error reset only lasts until the next check (every
 10 s) if the cause is still there.
-
-
-Web service
-***********
-
-The HTTP service is for dashboards and simple clients. Queries for a position or an area are not served here
-any more: use the pyobs interface ``ICloudCover`` (see "pyobs interface" above). ``/weather`` and the other
-answers have ``obs_time`` (Unix time of the image the answer is based on), ``pipeline`` (``night``/``day``) and,
-if the latest image gave no result, ``reason``.
-
-``/weather``
-    A flat snapshot for weather aggregators such as pyobs-weather's JSON station: ``time`` (ISO, UTC),
-    ``clouds`` and ``clouds_zenith`` (percent, above 30 deg and within 10 deg of the zenith), ``skymag``,
-    ``extinction``, ``lim_mag`` (night), ``pipeline``.
-``/status``
-    Frames received/analysed/skipped/without result/failed/failed in a row, last file, ``last_received_at``,
-    ``result_age`` (seconds since the
-    observation the API serves), pipeline, ``reason``, last error.
-``/cloud_map.png``, ``/limiting_magnitude.png``, ``/extinction.png``, ``/cloud_map.html``
-    Sky maps (north up, east left) for dashboards. The extinction map (0-3 mag) needs the photometric mode.
-    When there is no map to show, these return a placeholder image of the same size saying why (also in the
-    ``X-Placeholder`` header): no image yet, camera stopped, analysis failed, or no pipeline for the sun's
-    altitude. For an expected gap (e.g. daylight with only the night pipeline) it names what it is waiting for
-    and the configured sun altitude ("Daytime pipeline is off / Waiting for night: sun below -18°").
-``/image.png``
-    The latest analysed camera image (canonical orientation, debayered, at most 720 px, stretched for display),
-    also when it gave no result.
 
 
 Command-line tools

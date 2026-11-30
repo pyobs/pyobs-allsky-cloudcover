@@ -6,7 +6,6 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-import aiohttp
 import pytest
 import yaml
 from pyobs.events import NewImageEvent
@@ -21,8 +20,8 @@ NIGHT = datetime.datetime(2026, 3, 20, 22, 0, tzinfo=datetime.UTC)
 SCALE = 1.0
 
 
-def module_config(preset: str, watch_dir: Path, port: int, name: str) -> dict[str, Any]:
-    """The preset's example config, pointed at a temp directory, an in-memory measurement log and a free port."""
+def module_config(preset: str, watch_dir: Path, name: str) -> dict[str, Any]:
+    """The preset's example config, pointed at a temp directory, an in-memory measurement log and a local comm."""
     config = yaml.safe_load((ROOT / "examples" / f"{preset}.yaml").read_text())
     config.pop("class")
     config["watch"] = {
@@ -36,7 +35,6 @@ def module_config(preset: str, watch_dir: Path, port: int, name: str) -> dict[st
     # learn the zero point (the first frame is overcast, so the limiting magnitude decides until a clear one)
     config["pipelines"]["night"]["options"].pop("photometry", None)
     config["measurement_log"]["logger"] = {"type": "memory"}
-    config["server"] = {"url": "127.0.0.1", "port": port}
     config["comm"] = {"class": "pyobs.comm.local.LocalComm", "name": name}
     return config
 
@@ -49,19 +47,12 @@ async def wait_for_points(log: MemoryLog, count: int, timeout: float = 30) -> No
     raise TimeoutError(f"{len(log.points)} of {count} measurements after {timeout} s")
 
 
-async def get(port: int, path: str) -> dict[str, Any]:
-    async with aiohttp.ClientSession() as session:
-        async with session.get(f"http://127.0.0.1:{port}{path}") as response:
-            assert response.status == 200
-            return await response.json()  # type: ignore[no-any-return]
-
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize("preset", ["zwo-asi224mc", "zwo-asi178mm"])
-async def test_watched_directory_to_influx_and_api(preset: str, tmp_path: Path, unused_tcp_port: int) -> None:
+async def test_watched_directory_to_influx_and_query(preset: str, tmp_path: Path) -> None:
     watch = tmp_path / "images"
     watch.mkdir()
-    app = Application(**module_config(preset, watch, unused_tcp_port, f"cloudcover-{preset}"))
+    app = Application(**module_config(preset, watch, f"cloudcover-{preset}"))
     log = app._measurement_log.strategy
     assert isinstance(log, MemoryLog)
     await app.open()
@@ -80,13 +71,14 @@ async def test_watched_directory_to_influx_and_api(preset: str, tmp_path: Path, 
         assert clear["coverage"]["coverage-change"] > 0.4  # most of the sky cleared up
 
         # the module answers for the latest (clear) frame
-        assert app._query_executor.get_obs_time() == t2.timestamp()
+        assert app._measurement is not None and app._measurement.obs_time == t2
         cover = await app.get_cloud_cover(90, 0, 60)
         assert cover is not None and cover < 0.3
         assert await app.get_cloud_cover(60, 200) in (0.0, 1.0, None)
-        weather = await get(unused_tcp_port, "/weather")
-        assert weather["pipeline"] == "night" and 3 < weather["lim_mag"] < 8
-        status = await get(unused_tcp_port, "/status")
+        state = app._measurement
+        assert state is not None and state.pipeline == "night"
+        assert state.value_query is not None and 3 < state.value_query.query_radius(1.5707963, 0.0, 0.5) < 8
+        status = app._status.to_dict()
         assert status["frames"]["analysed"] == 2 and status["frames"]["failed"] == 0
         assert status["pipeline"] == "night" and status["last_obs_time"] == t2.isoformat()
     finally:
@@ -94,7 +86,7 @@ async def test_watched_directory_to_influx_and_api(preset: str, tmp_path: Path, 
 
 
 @pytest.mark.asyncio
-async def test_new_image_event_input(tmp_path: Path, unused_tcp_port: int) -> None:
+async def test_new_image_event_input(tmp_path: Path) -> None:
     """Images sent by a pyobs camera module (NewImageEvent + VFS) instead of a watched directory."""
     images = tmp_path / "vfs"
     images.mkdir()
@@ -103,7 +95,7 @@ async def test_new_image_event_input(tmp_path: Path, unused_tcp_port: int) -> No
         "roots": {"cam": {"class": "pyobs.vfs.LocalFile", "root": str(images)}},
     }
 
-    config = module_config("zwo-asi224mc", tmp_path / "unused", unused_tcp_port, "cloudcover-events")
+    config = module_config("zwo-asi224mc", tmp_path / "unused", "cloudcover-events")
     del config["watch"]
     config["image_sender"] = "camera-e2e"
     app = Application(**config, vfs=vfs)
@@ -126,7 +118,7 @@ async def test_new_image_event_input(tmp_path: Path, unused_tcp_port: int) -> No
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_real_influxdb(tmp_path: Path, unused_tcp_port: int) -> None:
+async def test_real_influxdb(tmp_path: Path) -> None:
     """Optional: writes to a real InfluxDB 2 in Docker (pytest -m integration; needs testcontainers)."""
     influx_module = pytest.importorskip("testcontainers.influxdb2")
     token, org, bucket = "token", "pyobs", "allsky"
@@ -135,7 +127,7 @@ async def test_real_influxdb(tmp_path: Path, unused_tcp_port: int) -> None:
     ) as influx:
         watch = tmp_path / "images"
         watch.mkdir()
-        config = module_config("zwo-asi224mc", watch, unused_tcp_port, "cloudcover-influx")
+        config = module_config("zwo-asi224mc", watch, "cloudcover-influx")
         config["measurement_log"]["logger"] = {
             "type": "influx",
             "url": influx.get_url(),
