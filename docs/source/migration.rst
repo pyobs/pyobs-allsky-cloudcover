@@ -1,15 +1,10 @@
 Migrating from 1.x
 ##################
 
-Configs written for 1.x keep working: a ``pipelines.night.options.preprocessor`` section (or
-``pipelines.day.options.mask_filepath``) marks a pipeline as 1.x style, and it is then run exactly as
-before (same detector, same limiting-magnitude estimator, same coordinate conventions), so tuned
-thresholds keep their meaning. The only differences are bug fixes (see the changelog) and that writing to
-InfluxDB needs the ``influx`` extra (see 7. below). The bundled star
-catalogue moved into the package; ``catalog.filepath: data/catalog_v50.csv`` still finds it.
-
-The new style is recommended for new installations and needed for anything but the old camera setup.
-To convert a 1.x config:
+1.x configs are no longer accepted as they are: a ``pipelines.night.options.preprocessor`` section,
+``reverse_matcher`` and ``pipelines.day.options.mask_filepath`` are rejected with an error that names the key.
+Unknown options are errors in every section. Convert the config as follows. The bundled star catalogue moved into
+the package; ``catalog.filepath: data/catalog_v50.csv`` still finds it.
 
 1. **Image source.** ``image_sender`` still works. To read images from a directory instead (no
    pyobs camera module needed), add a ``watch`` section (``path``, ``pattern``).

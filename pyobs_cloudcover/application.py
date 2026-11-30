@@ -13,11 +13,11 @@ from pyobs.utils.enums import ModuleState
 from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.camera.reader import RawImage, from_fits_hdu, read_image
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
-from pyobs_cloudcover.config import MeasurementLogConfig, ServerConfig, validate_pipelines
+from pyobs_cloudcover.config import MeasurementLogConfig, PipelinesConfig, ServerConfig
 from pyobs_cloudcover.ingest.watcher import DirectoryWatcher
 from pyobs_cloudcover.measurement_log.measurment_logger_factory import MeasurementLoggerFactory
 from pyobs_cloudcover.pipeline.intervall import Interval
-from pyobs_cloudcover.pipeline.pipeline_controller_factory import PipelineControllerFactory
+from pyobs_cloudcover.pipeline.pipeline_controller import PipelineController
 from pyobs_cloudcover.pipeline.schedule import AnalysisSchedule
 from pyobs_cloudcover.status import ModuleStatus
 from pyobs_cloudcover.web_api.coverage_query_executor import CoverageQueryExecutor
@@ -76,12 +76,14 @@ class Application(Module):
         log_config = MeasurementLogConfig.model_validate(measurement_log or {}).model_dump()
         self._measurement_log = measurement_logger_factory(log_config)
 
-        pipeline_controller_factory = PipelineControllerFactory(self.observer, self._camera)
-        pipeline_configs = validate_pipelines(pipelines)
-        self._pipeline_controller = pipeline_controller_factory(pipeline_configs)
-        self._server.set_schedule(
-            AnalysisSchedule({n: Interval(**c["alt_interval"]) for n, c in pipeline_configs.items()})
-        )
+        pipeline_config = PipelinesConfig.model_validate(pipelines)
+        self._pipeline_controller = PipelineController.from_config(pipeline_config, self.observer, self._camera)
+        intervals = {
+            name: Interval(**cfg.alt_interval.model_dump())
+            for name, cfg in (("day", pipeline_config.day), ("night", pipeline_config.night))
+            if cfg is not None
+        }
+        self._server.set_schedule(AnalysisSchedule(intervals))
 
         # the pipelines keep state between frames, so they run one at a time, off the event loop
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="cloudcover")

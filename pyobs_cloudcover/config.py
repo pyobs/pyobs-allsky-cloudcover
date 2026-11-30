@@ -8,7 +8,10 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from pyobs_cloudcover.pipeline.day.pipeline_options import DayPipelineOptions
+from pyobs_cloudcover.pipeline.night.pipeline_options import NightPipelineOptions
 
 
 class ServerConfig(BaseModel):
@@ -77,15 +80,30 @@ class IntervalConfig(BaseModel):
     end: float | None = None
 
 
-class PipelineConfig(BaseModel):
+class DayPipelineConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     alt_interval: IntervalConfig = Field(default_factory=IntervalConfig)
-    options: dict[str, Any] = Field(default_factory=dict)
+    options: DayPipelineOptions = Field(default_factory=DayPipelineOptions)
 
 
-def validate_pipelines(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    unknown = set(config) - {"day", "night"}
-    if unknown:
-        raise ValueError(f"Unknown pipeline(s) {sorted(unknown)}; available: day, night")
-    return {name: PipelineConfig.model_validate(c or {}).model_dump(exclude_none=False) for name, c in config.items()}
+class NightPipelineConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    alt_interval: IntervalConfig = Field(default_factory=IntervalConfig)
+    options: NightPipelineOptions = Field(default_factory=NightPipelineOptions)
+
+
+class PipelinesConfig(BaseModel):
+    """The ``pipelines`` section: a pipeline that isn't listed isn't run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day: DayPipelineConfig | None = None
+    night: NightPipelineConfig | None = None
+
+    @field_validator("day", "night", mode="before")
+    @classmethod
+    def _empty_means_defaults(cls, value: Any) -> Any:
+        # `night:` with nothing under it in YAML
+        return {} if value is None else value

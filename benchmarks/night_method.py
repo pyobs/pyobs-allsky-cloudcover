@@ -26,17 +26,15 @@ from pyobs_cloudcover.pipeline.night.lim_magnitude_map_generator.border_magnitud
 )
 from pyobs_cloudcover.pipeline.night.preprocessor.image_binner import ImageBinner
 from pyobs_cloudcover.pipeline.night.star_reverse_matcher.aperture_matcher import ApertureMatcher
-from pyobs_cloudcover.pipeline.night.star_reverse_matcher.star_reverse_matcher_factory import (
-    StarReverseMatcherFactory,
-)
+from pyobs_cloudcover.pipeline.night.star_reverse_matcher.create_star_matcher import create_star_matcher
 from pyobs_cloudcover.pipeline.night.star_reverse_matcher.star_reverse_matcher_options import (
     StarReverseMatcherOptions,
 )
 from pyobs_cloudcover.simulation import CloudLayer, Simulator, get_preset
 
-legacy_detector = StarReverseMatcherFactory(
-    StarReverseMatcherOptions(sigma_threshold=3.0, window_size=6, median_limit=1e12)
-)()
+legacy_detector = create_star_matcher(
+    StarReverseMatcherOptions(type="sigma", sigma_threshold=3.0, window_size=6, median_limit=1e12)
+)
 DETECTORS: dict[str, Callable[..., list[bool]]] = {
     "sigma (legacy)": legacy_detector,
     "aperture snr3": ApertureMatcher(snr=3.0),

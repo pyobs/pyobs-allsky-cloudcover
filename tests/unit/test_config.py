@@ -1,4 +1,4 @@
-"""The shipped example config and a 1.x config both build a working module."""
+"""The shipped example config builds a working module."""
 
 from pathlib import Path
 from typing import Any
@@ -25,17 +25,6 @@ def test_example_config(tmp_path: Path) -> None:
     app = build(config)
     assert isinstance(app._measurement_log.strategy, MemoryLog)
     assert app._watcher is not None
-
-
-def test_1x_config_still_works() -> None:
-    # example.yaml as shipped with 1.2.1 (only the deleted mask files removed)
-    config = yaml.safe_load((ROOT / "tests" / "data" / "example_1x.yaml").read_text())
-    app = build(config)
-    assert app._image_sender == "allskycam"
-    night = app._pipeline_controller._pipelines[1]
-    # 1.x semantics: vertical flip, 1.x detector and estimator
-    assert night._preprocess._flip_vertical
-    assert night._lim_magnitude_map_generator._estimate.__name__ == "border_magnitude"
 
 
 def test_config_errors_are_clear(tmp_path: Path) -> None:
@@ -77,13 +66,13 @@ def test_numbers_yaml_reads_as_strings() -> None:
     from pyobs_cloudcover.pipeline.night.pipeline_options import NightPipelineOptions
 
     assert yaml.safe_load("x: 8e3")["x"] == "8e3"
-    options = NightPipelineOptions.from_dict(
+    options = NightPipelineOptions.model_validate(
         yaml.safe_load(
-            "preprocessor: {mask_filepath: '', bin_size: 2}\n"
-            "reverse_matcher: {median_limit: 8e3, sigma_threshold: 3e0}\n"
+            "bin_size: 2\n"
+            "detector: {type: sigma, median_limit: 8e3, sigma_threshold: 3e0}\n"
             "altaz_grid: {point_number: 1e5, limiting_altitude: 30}\n"
             "cloud_map: {threshold: 5.5}\n"
         )
     )
-    assert options.star_matcher_options.median_limit == 8000.0
-    assert options.altaz_grid_options.point_number == 100000
+    assert options.detector.median_limit == 8000.0
+    assert options.altaz_grid.point_number == 100000

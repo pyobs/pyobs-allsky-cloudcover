@@ -1,10 +1,7 @@
-from __future__ import annotations
+from pydantic import BaseModel, ConfigDict
 
 
-class CloudMapGeneratorOptions:
-    def __init__(self, threshold: float):
-        self.threshold = float(threshold)
+class CloudMapGeneratorOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-    @classmethod
-    def from_dict(cls, options: dict[str, float]) -> CloudMapGeneratorOptions:
-        return cls(**options)
+    threshold: float

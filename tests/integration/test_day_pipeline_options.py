@@ -2,15 +2,15 @@
 
 import numpy as np
 
-from pyobs_cloudcover.pipeline.day.pipeline_factory import DayPipelineFactory
+from pyobs_cloudcover.pipeline.day.pipeline import DayPipeline
 from pyobs_cloudcover.pipeline.day.pipeline_options import DayPipelineOptions
 
 from .conftest import DAY, SimulatedCamera
 
 
 def test_day_pipeline_from_config(camera: SimulatedCamera) -> None:
-    options = DayPipelineOptions.from_dict({"bin_size": 2, "sun_apparent_size": 5.0})
-    pipeline = DayPipelineFactory(camera.observer, camera.profile)(options)
+    options = DayPipelineOptions.model_validate({"bin_size": 2, "sun_apparent_size": 5.0})
+    pipeline = DayPipeline.from_options(options, camera.observer, camera.profile)
     frame, simulated = camera.frame(DAY)
     result = pipeline(frame)
 

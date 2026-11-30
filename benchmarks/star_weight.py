@@ -30,9 +30,7 @@ from pyobs_cloudcover.pipeline.night.lim_magnitude_map_generator.border_magnitud
     legacy_weight,
 )
 from pyobs_cloudcover.pipeline.night.preprocessor.image_binner import ImageBinner
-from pyobs_cloudcover.pipeline.night.star_reverse_matcher.star_reverse_matcher_factory import (
-    StarReverseMatcherFactory,
-)
+from pyobs_cloudcover.pipeline.night.star_reverse_matcher.create_star_matcher import create_star_matcher
 from pyobs_cloudcover.pipeline.night.star_reverse_matcher.star_reverse_matcher_options import (
     StarReverseMatcherOptions,
 )
@@ -71,9 +69,9 @@ def analyse(preset: str, scale: float, cover: float, depth: float, seed: int) ->
         AltAzCatalogLoader.from_csv(bundled_catalog_path()), model, sim._observer, 30.0, 7.0, 0.0
     )
     catalog = constructor(time, *binned.shape)
-    matcher = StarReverseMatcherFactory(
-        StarReverseMatcherOptions(sigma_threshold=3.0, window_size=6, median_limit=1e12)
-    )()
+    matcher = create_star_matcher(
+    StarReverseMatcherOptions(type="sigma", sigma_threshold=3.0, window_size=6, median_limit=1e12)
+)
     found = np.array(matcher(binned, catalog), dtype=bool)
 
     grid = SphericalAltAzGenerator(100000, 30)()

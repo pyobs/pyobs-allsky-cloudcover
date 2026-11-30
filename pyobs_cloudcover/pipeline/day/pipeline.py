@@ -1,19 +1,24 @@
 import logging
 
 import numpy as np
+from astroplan import Observer
 from numpy import typing as npt
+from pyobs.object import get_object
 
 from pyobs_cloudcover.camera.bayer import debayer
-from pyobs_cloudcover.camera.profile import Frame
+from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
 from pyobs_cloudcover.cloud_info_calculator import CoverageInfoCalculator
+from pyobs_cloudcover.cloud_info_calculator.coverage_change_calculator import CoverageChangeCalculator
 from pyobs_cloudcover.pipeline.day.altaz_map_generator import AltAzMapGenerator
 from pyobs_cloudcover.pipeline.day.color_ratio_calculation import calc_color_ratio
+from pyobs_cloudcover.pipeline.day.pipeline_options import DayPipelineOptions
 from pyobs_cloudcover.pipeline.day.sun_masker import SunMasker
 from pyobs_cloudcover.pipeline.night.cloud_map_generator.cloud_map_generator import CloudMapGenerator
 from pyobs_cloudcover.pipeline.night.preprocessor.image_binner import ImageBinner
 from pyobs_cloudcover.pipeline.pipeline import Pipeline
 from pyobs_cloudcover.sky_query import SkyGrid, SkyPixelQuery
+from pyobs_cloudcover.world_model import ScaledModel, WorldModel
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +38,6 @@ class DayPipeline(Pipeline):
         sun_masker: SunMasker,
         coverage_info_calculator: CoverageInfoCalculator,
         bin_size: int = 1,
-        force_bayer: str | None = None,
     ) -> None:
         self._mask = mask
         self._alt_az_generator = alt_az_generator
@@ -41,16 +45,33 @@ class DayPipeline(Pipeline):
         self._sun_masker = sun_masker
         self._coverage_info_calculator = coverage_info_calculator
         self._binner = ImageBinner(bin_size)
-        self._force_bayer = force_bayer
         self._warned_mono = False
 
         self._grid: SkyGrid | None = None
         self._alt_az_mask: npt.NDArray[np.bool_] | None = None
 
+    @classmethod
+    def from_options(
+        cls, options: DayPipelineOptions, observer: Observer, camera: CameraProfile | None = None
+    ) -> "DayPipeline":
+        camera = camera or CameraProfile()
+        world_model = options.world_model or camera.config.world_model
+        if not world_model:
+            raise ValueError("No world model: set camera.world_model (or pipelines.day.options.world_model)")
+        model = ScaledModel(get_object(world_model, WorldModel), options.bin_size)
+        return cls(
+            camera.mask,
+            AltAzMapGenerator(model, 0),
+            CloudMapGenerator(options.cloud_map.threshold),
+            SunMasker(options.sun_apparent_size, observer),
+            CoverageInfoCalculator(CoverageChangeCalculator()),
+            bin_size=options.bin_size,
+        )
+
     def _rgb(self, frame: Frame) -> npt.NDArray[np.float64] | None:
         if frame.is_rgb:
             return np.asarray(frame.data, dtype=np.float64)
-        pattern = self._force_bayer if self._force_bayer and not frame.is_rgb else frame.bayer
+        pattern = frame.bayer
         if pattern is None:
             if not self._warned_mono:
                 self._warned_mono = True

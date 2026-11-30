@@ -1,8 +1,11 @@
 from astroplan import Observer
 
-from pyobs_cloudcover.camera.profile import Frame
+from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
+from pyobs_cloudcover.config import PipelinesConfig
+from pyobs_cloudcover.pipeline.day.pipeline import DayPipeline
 from pyobs_cloudcover.pipeline.intervall import Interval
+from pyobs_cloudcover.pipeline.night.pipeline import NightPipeline
 from pyobs_cloudcover.pipeline.pipeline import Pipeline
 
 
@@ -15,6 +18,20 @@ class PipelineController:
 
         self._check_arg_length()
         self._check_interval_overlap()
+
+    @classmethod
+    def from_config(
+        cls, config: PipelinesConfig, observer: Observer, camera: CameraProfile | None = None
+    ) -> "PipelineController":
+        pipelines: list[Pipeline] = []
+        intervals: list[Interval] = []
+        if config.day is not None:
+            pipelines.append(DayPipeline.from_options(config.day.options, observer, camera))
+            intervals.append(Interval(**config.day.alt_interval.model_dump()))
+        if config.night is not None:
+            pipelines.append(NightPipeline.from_options(config.night.options, observer, camera))
+            intervals.append(Interval(**config.night.alt_interval.model_dump()))
+        return cls(pipelines, intervals, observer)
 
     def _check_arg_length(self) -> None:
         if len(self._pipelines) != len(self._sun_alt_intervals):

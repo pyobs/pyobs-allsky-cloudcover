@@ -145,7 +145,8 @@ def run_scenario(
     """Simulate one frame, write it to ``directory``, and analyse it with the ``camera`` and ``pipelines``
     sections of a module config, as the module would."""
     from pyobs_cloudcover.camera import CameraProfile, read_image
-    from pyobs_cloudcover.pipeline.pipeline_controller_factory import PipelineControllerFactory
+    from pyobs_cloudcover.config import PipelinesConfig
+    from pyobs_cloudcover.pipeline.pipeline_controller import PipelineController
     from pyobs_cloudcover.simulation import CloudLayer, Simulator, get_preset
 
     clouds = [CloudLayer(cover=scenario.cover, optical_depth=scenario.optical_depth, seed=scenario.seed + 100)]
@@ -158,5 +159,6 @@ def run_scenario(
     if scale != 1.0:
         camera["world_model"] = sim.world_model.to_config()
     profile = CameraProfile(camera)
-    controller = PipelineControllerFactory(sim._observer, profile)(config["pipelines"])
+    pipelines = PipelinesConfig.model_validate(config["pipelines"])
+    controller = PipelineController.from_config(pipelines, sim._observer, profile)
     return controller(profile.prepare(read_image(path))), frame.truth

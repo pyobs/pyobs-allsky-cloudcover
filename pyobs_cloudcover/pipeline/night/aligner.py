@@ -16,16 +16,16 @@ from __future__ import annotations
 
 import datetime
 import logging
-from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 from astroplan import Observer
+from pydantic import BaseModel, ConfigDict
 from scipy import optimize
 from scipy.spatial import cKDTree
 
 from pyobs_cloudcover.calibration.astrometry import catalog_altaz, detect_stars
+from pyobs_cloudcover.pipeline.option_types import LooseInt
 from pyobs_cloudcover.world_model.aligned_model import AlignedModel, altaz_to_enu, enu_to_altaz, small_rotation
 
 log = logging.getLogger(__name__)
@@ -33,34 +33,20 @@ log = logging.getLogger(__name__)
 FloatArray = npt.NDArray[np.float64]
 
 
-@dataclass
-class AlignOptions:
+class AlignOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     enabled: bool = False
     v_mag: float = 4.5  # faintest catalogue stars used
     min_alt: float = 20.0  # deg
     max_offset: float = 2.0  # deg, largest move recovered by the grid search
     grid_step: float = 0.2  # deg
     tolerance: float = 0.15  # deg, match radius when tracking
-    min_stars: int = 20
+    min_stars: LooseInt = 20
     min_fraction: float = 0.4
     snr: float = 8.0  # detection threshold
     min_sigma: float | None = None  # noise floor of the detection (see detect_stars)
-    max_detections: int = 600
-
-    @classmethod
-    def from_dict(cls, options: dict[str, Any] | None) -> AlignOptions:
-        options = dict(options or {})
-        kwargs: dict[str, Any] = {}
-        for name, value in options.items():
-            if name not in cls.__dataclass_fields__:
-                raise ValueError(f"Unknown align option {name}")
-            if name == "enabled":
-                kwargs[name] = bool(value)
-            elif name in ("min_stars", "max_detections"):
-                kwargs[name] = int(value)
-            else:
-                kwargs[name] = None if value is None else float(value)
-        return cls(**kwargs)
+    max_detections: LooseInt = 600
 
 
 class PointingAligner:

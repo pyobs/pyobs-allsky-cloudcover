@@ -87,7 +87,7 @@ def test_aligner_keeps_the_correction_when_cloudy() -> None:
 
 
 def test_align_options() -> None:
-    o = AlignOptions.from_dict({"enabled": True, "max_offset": "3", "min_stars": 10})
+    o = AlignOptions.model_validate({"enabled": True, "max_offset": "3", "min_stars": 10})
     assert o.enabled and o.max_offset == 3.0 and o.min_stars == 10
     with pytest.raises(ValueError):
-        AlignOptions.from_dict({"nope": 1})
+        AlignOptions.model_validate({"nope": 1})

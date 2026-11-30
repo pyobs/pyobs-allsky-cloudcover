@@ -2,12 +2,17 @@ from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
+from astroplan import Observer
+from pyobs.object import get_object
 
-from pyobs_cloudcover.camera.profile import Frame
+from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
 from pyobs_cloudcover.cloud_info_calculator import CoverageInfoCalculator
+from pyobs_cloudcover.cloud_info_calculator.coverage_change_calculator import CoverageChangeCalculator
+from pyobs_cloudcover.data import resolve_catalog_path
 from pyobs_cloudcover.pipeline.night.aligner import PointingAligner
 from pyobs_cloudcover.pipeline.night.altaz_grid_generator.spherical_alt_az_generator import SphericalAltAzGenerator
+from pyobs_cloudcover.pipeline.night.catalog.altaz_catalog_loader import AltAzCatalogLoader
 from pyobs_cloudcover.pipeline.night.catalog.catalog_constructor import CatalogConstructor
 from pyobs_cloudcover.pipeline.night.cloud_map_generator.cloud_map_generator import CloudMapGenerator
 from pyobs_cloudcover.pipeline.night.lim_magnitude_map_generator.lim_magnitude_map_generator import (
@@ -15,13 +20,15 @@ from pyobs_cloudcover.pipeline.night.lim_magnitude_map_generator.lim_magnitude_m
 )
 from pyobs_cloudcover.pipeline.night.moon_masker import MoonMasker
 from pyobs_cloudcover.pipeline.night.photometry import PhotometricCalibrator, extinction_map, sky_brightness
+from pyobs_cloudcover.pipeline.night.pipeline_options import NightPipelineOptions
 from pyobs_cloudcover.pipeline.night.preprocessor.image_binner import ImageBinner
 from pyobs_cloudcover.pipeline.night.preprocessor.preprocessor import Preprocessor
 from pyobs_cloudcover.pipeline.night.star_reverse_matcher.aperture_matcher import ApertureMatcher
+from pyobs_cloudcover.pipeline.night.star_reverse_matcher.create_star_matcher import create_star_matcher
 from pyobs_cloudcover.pipeline.night.star_reverse_matcher.star_reverse_matcher import StarReverseMatcher
 from pyobs_cloudcover.pipeline.pipeline import Pipeline
 from pyobs_cloudcover.sky_query import SkyGrid, SkyPixelQuery
-from pyobs_cloudcover.world_model.world_model import WorldModel
+from pyobs_cloudcover.world_model import AlignedModel, ScaledModel, WorldModel
 
 
 @dataclass
@@ -66,6 +73,56 @@ class NightPipeline(Pipeline):
         self._model = model
         self._aligner = aligner
         self._binned_mask: npt.NDArray[np.bool_] | None = None
+
+    @classmethod
+    def from_options(
+        cls, options: NightPipelineOptions, observer: Observer, camera: CameraProfile | None = None
+    ) -> "NightPipeline":
+        camera = camera or CameraProfile()
+
+        world_model = options.world_model or camera.config.world_model
+        if not world_model:
+            raise ValueError("No world model: set camera.world_model (or pipelines.night.options.world_model)")
+        model: WorldModel = ScaledModel(get_object(world_model, WorldModel), options.bin_size)
+        if options.align.enabled:
+            # corrected per frame by the PointingAligner; the catalogue projects through the same object
+            model = AlignedModel(model)
+
+        cat = options.catalog
+        catalog_constructor = CatalogConstructor(
+            AltAzCatalogLoader.from_csv(resolve_catalog_path(cat.filepath)),
+            model,
+            observer,
+            cat.filter.alt,
+            cat.filter.v_mag,
+            cat.filter.distance,
+        )
+
+        ph = options.photometry
+        photometry = None
+        if ph.enabled and options.detector.type == "aperture":
+            photometry = PhotometrySettings(
+                PhotometricCalibrator(ph.extinction_coefficient, ph.zero_point),
+                np.deg2rad(ph.radius),
+                ph.cloud_threshold,
+                ph.cloud_map,
+            )
+
+        lim = options.lim_mag_map
+        return cls(
+            Preprocessor(options.bin_size),
+            catalog_constructor,
+            SphericalAltAzGenerator(options.altaz_grid.point_number, options.altaz_grid.limiting_altitude),
+            create_star_matcher(options.detector),
+            LimMagnitudeMapGenerator(lim.radius, lim.integration_length, lim.estimator),
+            CloudMapGenerator(options.cloud_map.threshold),
+            MoonMasker(options.moon_apparent_size, observer),
+            CoverageInfoCalculator(CoverageChangeCalculator()),
+            sky_mask=camera.mask,
+            photometry=photometry,
+            model=model,
+            aligner=PointingAligner(model, observer, options.align) if isinstance(model, AlignedModel) else None,
+        )
 
     def _mask(self) -> npt.NDArray[np.bool_] | None:
         if self._sky_mask is not None and self._binned_mask is None:

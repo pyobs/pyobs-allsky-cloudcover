@@ -170,6 +170,14 @@ Core can validate pydantic models with object context (`pyobs_model_validate`) a
 (`pydantic_to_schema`). Passing the models through instead of dicts, and moving the `*Options` classes to
 pydantic, removes a layer of duplicated defaults. This is cloudcover-internal; nothing moves to core.
 
+Done (pipelines): all `*Options` are pydantic models (`extra="forbid"`), the 1.x legacy detection is gone
+(and with it `ImageMasker`, `Preprocessor` flip/mask, `DayPipeline.force_bayer`), `PipelinesConfig` in `config.py`
+validates the `pipelines` section. `NightPipelineFactory`, `DayPipelineFactory`, `PipelineControllerFactory` and
+`StarReverseMatcherFactory` are replaced by `NightPipeline.from_options`, `DayPipeline.from_options`,
+`PipelineController.from_config` and `create_star_matcher`. Still open: server/measurement-log configs are still
+dumped to dicts, and `FieldEvaluatorFactory`/`MeasurementLoggerFactory`/`MeasurementLogFactory` stay until 3
+(the fixed field set decision goes with it).
+
 ### Remove the remaining factories along with it
 
 Factory classes aren't the pyobs style. Core has exactly one (`EventFactory`, a static registry lookup that

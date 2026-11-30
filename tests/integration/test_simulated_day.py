@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from pyobs_cloudcover.camera import CameraProfile, read_image
-from pyobs_cloudcover.pipeline.pipeline_controller_factory import PipelineControllerFactory
+from pyobs_cloudcover.config import PipelinesConfig
+from pyobs_cloudcover.pipeline.pipeline_controller import PipelineController
 from pyobs_cloudcover.simulation import CloudLayer, Simulator, get_preset
 
 NOON = datetime.datetime(2026, 3, 21, 10, 0, tzinfo=datetime.UTC)  # sun at ~56 deg in Sutherland
@@ -30,7 +31,7 @@ def test_day_cloud_fraction(preset: str, cover: float, tmp_path) -> None:  # typ
         os.utime(path, (NOON.timestamp(), NOON.timestamp()))
     profile = CameraProfile({**CAMERAS[preset], "world_model": sim.world_model.to_config()})
     pipelines = {"day": {"alt_interval": {"start": 18}, "options": {}}}
-    controller = PipelineControllerFactory(sim._observer, profile)(pipelines)
+    controller = PipelineController.from_config(PipelinesConfig.model_validate(pipelines), sim._observer, profile)
     result = controller(profile.prepare(read_image(path)))
     assert result is not None
 

@@ -15,8 +15,9 @@ from astroplan import Observer
 
 from pyobs_cloudcover.camera import CameraProfile, read_image
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
+from pyobs_cloudcover.config import PipelinesConfig
 from pyobs_cloudcover.evaluation import best_threshold, evaluate
-from pyobs_cloudcover.pipeline.pipeline_controller_factory import PipelineControllerFactory
+from pyobs_cloudcover.pipeline.pipeline_controller import PipelineController
 from pyobs_cloudcover.simulation.truth import GroundTruth
 
 log = logging.getLogger(__name__)
@@ -39,7 +40,7 @@ def replay(
     """Analyse images (sorted by name) with the ``camera`` and ``pipelines`` sections of a module config. Ground
     truth next to simulated images (``.truth.npz``) is picked up for scoring."""
     profile = CameraProfile(config.get("camera"))
-    controller = PipelineControllerFactory(observer, profile)(config["pipelines"])
+    controller = PipelineController.from_config(PipelinesConfig.model_validate(config["pipelines"]), observer, profile)
     results = []
     for path in sorted(map(str, paths)):
         truth_path = GroundTruth.path_for(path)

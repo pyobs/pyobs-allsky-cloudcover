@@ -2,17 +2,17 @@
 
 import datetime
 
-from pyobs_cloudcover.pipeline.night.pipeline_factory import NightPipelineFactory
+from pyobs_cloudcover.pipeline.night.pipeline import NightPipeline
 from pyobs_cloudcover.pipeline.night.pipeline_options import NightPipelineOptions
 
 from .conftest import NIGHT, SimulatedCamera
 
 
 def test_night_pipeline_from_config(camera: SimulatedCamera) -> None:
-    options = NightPipelineOptions.from_dict(
+    options = NightPipelineOptions.model_validate(
         {"bin_size": 2, "altaz_grid": {"point_number": 20000}, "cloud_map": {"threshold": 4.0}}
     )
-    pipeline = NightPipelineFactory(camera.observer, camera.profile)(options)
+    pipeline = NightPipeline.from_options(options, camera.observer, camera.profile)
 
     first = pipeline(camera.frame(NIGHT)[0])
     second = pipeline(camera.frame(NIGHT + datetime.timedelta(minutes=2))[0])

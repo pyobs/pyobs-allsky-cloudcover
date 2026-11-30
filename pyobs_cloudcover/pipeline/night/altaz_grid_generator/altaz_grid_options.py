@@ -1,13 +1,10 @@
-from __future__ import annotations
+from pydantic import BaseModel, ConfigDict
 
-from typing import Any
+from pyobs_cloudcover.pipeline.option_types import LooseInt
 
 
-class AltAzGridOptions:
-    def __init__(self, point_number: int = 100000, limiting_altitude: float = 30.0):
-        self.limiting_altitude = float(limiting_altitude)
-        self.point_number = int(float(point_number))
+class AltAzGridOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-    @staticmethod
-    def from_dict(options: dict[str, Any]) -> AltAzGridOptions:
-        return AltAzGridOptions(**options)
+    point_number: LooseInt = 100000
+    limiting_altitude: float = 30.0
