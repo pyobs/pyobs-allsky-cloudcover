@@ -30,7 +30,7 @@ from pyobs_cloudcover.world_model import WorldModel
 log = logging.getLogger(__name__)
 
 
-class Application(Module, ICloudCover):
+class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself mixes IModule and IConfig capabilities
     """Estimates cloud cover from all-sky images.
 
     Images come from a directory the capture software writes into (``watch``) and/or as ``NewImageEvent``
