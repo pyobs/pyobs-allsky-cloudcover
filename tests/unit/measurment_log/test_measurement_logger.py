@@ -17,7 +17,7 @@ class Flaky(LoggerStrategy):
         self.failures = failures
         self.written: list[datetime.datetime] = []
 
-    def __call__(self, measurements, obs_time) -> None:  # type: ignore[no-untyped-def]
+    def __call__(self, fields, obs_time) -> None:  # type: ignore[no-untyped-def]
         if self.failures > 0:
             self.failures -= 1
             raise ConnectionError("influx down")
@@ -34,11 +34,11 @@ async def _drain(logger: MeasurementLogger) -> None:
 @pytest.mark.asyncio
 async def test_retries_until_the_database_is_back() -> None:
     strategy = Flaky(failures=3)
-    logger = MeasurementLogger(strategy, {}, retry_min=0.01, retry_max=0.02)
+    logger = MeasurementLogger(strategy, retry_min=0.01, retry_max=0.02)
     task = asyncio.create_task(logger.run())
     try:
-        logger.submit({"m": {"f": 1.0}}, T0)
-        logger.submit({"m": {"f": 2.0}}, T0 + datetime.timedelta(minutes=1))
+        logger.submit({"f": 1.0}, T0)
+        logger.submit({"f": 2.0}, T0 + datetime.timedelta(minutes=1))
         await _drain(logger)
     finally:
         task.cancel()
@@ -49,7 +49,7 @@ async def test_retries_until_the_database_is_back() -> None:
 @pytest.mark.asyncio
 async def test_queue_is_bounded() -> None:
     strategy = Flaky(failures=10**6)
-    logger = MeasurementLogger(strategy, {}, max_queue=3, retry_min=0.01)
+    logger = MeasurementLogger(strategy, max_queue=3, retry_min=0.01)
     for i in range(5):
         logger.submit({}, T0 + datetime.timedelta(minutes=i))
     assert logger.pending == 3
@@ -58,12 +58,12 @@ async def test_queue_is_bounded() -> None:
 @pytest.mark.asyncio
 async def test_submit_does_not_block() -> None:
     class Slow(LoggerStrategy):
-        def __call__(self, measurements, obs_time) -> None:  # type: ignore[no-untyped-def]
+        def __call__(self, fields, obs_time) -> None:  # type: ignore[no-untyped-def]
             import time
 
             time.sleep(0.3)
 
-    logger = MeasurementLogger(Slow(), {})
+    logger = MeasurementLogger(Slow())
     task = asyncio.create_task(logger.run())
     await asyncio.sleep(0)
     loop = asyncio.get_running_loop()
@@ -76,5 +76,5 @@ async def test_submit_does_not_block() -> None:
 
 def test_memory_log() -> None:
     log = MemoryLog()
-    log({"m": {"f": 0.5}}, T0)
-    assert log.points == [(T0, {"m": {"f": 0.5}})]
+    log({"f": 0.5}, T0)
+    assert log.points == [(T0, {"f": 0.5})]

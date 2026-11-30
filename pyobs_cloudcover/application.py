@@ -13,11 +13,12 @@ from pyobs.utils.exceptions import InvalidArgumentError
 
 from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.camera.reader import RawImage, from_fits_hdu, read_image
-from pyobs_cloudcover.cloud_cover import build_state, fraction
+from pyobs_cloudcover.cloud_cover import build_state, fraction, state_fields
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
 from pyobs_cloudcover.config import MeasurementLogConfig, PipelinesConfig
 from pyobs_cloudcover.ingest.watcher import DirectoryWatcher
-from pyobs_cloudcover.measurement_log.measurment_logger_factory import MeasurementLoggerFactory
+from pyobs_cloudcover.measurement_log.logger_strategies.measurment_log_factory import MeasurementLogFactory
+from pyobs_cloudcover.measurement_log.measurment_logger import MeasurementLogger
 from pyobs_cloudcover.pipeline.pipeline_controller import PipelineController
 from pyobs_cloudcover.status import ModuleStatus
 
@@ -78,9 +79,8 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
 
         self._measurement: CloudCoverageInfo | None = None
 
-        measurement_logger_factory = MeasurementLoggerFactory(self.observer)
-        log_config = MeasurementLogConfig.model_validate(measurement_log or {}).model_dump()
-        self._measurement_log = measurement_logger_factory(log_config)
+        log_config = MeasurementLogConfig.model_validate(measurement_log or {})
+        self._measurement_log = MeasurementLogger(MeasurementLogFactory.build(log_config.logger.model_dump()))
 
         pipeline_config = PipelinesConfig.model_validate(pipelines)
         self._pipeline_controller = PipelineController.from_config(pipeline_config, self.observer, self._camera)
@@ -122,9 +122,9 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             return None
         return fraction(info.cloud_cover_query, alt, az, radius, self._min_coverage)
 
-    async def _publish_state(self, info: CloudCoverageInfo) -> None:
+    async def _publish_state(self, state: CloudCoverState) -> None:
         try:
-            await self.comm.set_state(ICloudCover, build_state(info, self._zenith_radius, self._min_coverage))
+            await self.comm.set_state(ICloudCover, state)
         except Exception:
             log.exception("Publishing the cloud cover state failed.")
 
@@ -222,10 +222,10 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             self._status.last_reason = reason
             return False
 
-        measurement, fields = result
+        measurement, state = result
         self._measurement = measurement
-        self._measurement_log.submit(fields, measurement.obs_time)
-        await self._publish_state(measurement)
+        self._measurement_log.submit(state_fields(state), measurement.obs_time)
+        await self._publish_state(state)
         self._status.analysed += 1
         self._status.last_obs_time = measurement.obs_time
         self._status.last_result_at = datetime.datetime.now(datetime.UTC)
@@ -237,11 +237,9 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
     def prepare(self, raw: RawImage) -> Frame:
         return self._camera.prepare(raw)
 
-    def _run_pipeline(
-        self, raw: RawImage
-    ) -> tuple[Frame, tuple[CloudCoverageInfo, dict[str, dict[str, float | None]]] | None]:
+    def _run_pipeline(self, raw: RawImage) -> tuple[Frame, tuple[CloudCoverageInfo, CloudCoverState] | None]:
         frame = self.prepare(raw)
         measurement = self._pipeline_controller(frame)
         if measurement is None:
             return frame, None
-        return frame, (measurement, self._measurement_log.evaluate(measurement))
+        return frame, (measurement, build_state(measurement, self._zenith_radius, self._min_coverage))

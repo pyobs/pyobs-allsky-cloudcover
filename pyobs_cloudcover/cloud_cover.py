@@ -75,3 +75,14 @@ def build_state(info: CloudCoverageInfo, zenith_radius: float, min_coverage: flo
         pipeline=info.pipeline,
         obs_time=Time(info.obs_time),
     )
+
+
+def state_fields(state: CloudCoverState) -> dict[str, float | None]:
+    """The numbers of the state, as written to the measurement log."""
+    return {
+        "total": state.total,
+        "zenith": state.zenith,
+        "sky_brightness": state.sky_brightness,
+        "extinction": state.extinction,
+        "limiting_magnitude": state.limiting_magnitude,
+    }

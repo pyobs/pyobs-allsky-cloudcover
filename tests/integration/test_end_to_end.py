@@ -66,9 +66,8 @@ async def test_watched_directory_to_influx_and_query(preset: str, tmp_path: Path
 
         (t1, overcast), (t2, clear) = log.points
         assert t1 == NIGHT and t2 == NIGHT + datetime.timedelta(minutes=10)
-        assert overcast["cloud_total"]["cloudcover"] > 0.7
-        assert clear["cloud_total"]["cloudcover"] < 0.3
-        assert clear["coverage"]["coverage-change"] > 0.4  # most of the sky cleared up
+        assert overcast["total"] > 0.7
+        assert clear["total"] < 0.3
 
         # the module answers for the latest (clear) frame
         assert app._measurement is not None and app._measurement.obs_time == t2
@@ -110,7 +109,7 @@ async def test_new_image_event_input(tmp_path: Path) -> None:
         log = app._measurement_log.strategy
         assert isinstance(log, MemoryLog)
         await wait_for_points(log, 1)
-        assert log.points[0][1]["cloud_total"]["cloudcover"] > 0.7
+        assert log.points[0][1]["total"] > 0.7
     finally:
         await camera.close()
         await app.close()
@@ -149,7 +148,7 @@ async def test_real_influxdb(tmp_path: Path) -> None:
                     break
                 await asyncio.sleep(0.1)
             values = {r.get_measurement() + "/" + r.get_field(): r.get_value() for t in tables for r in t.records}
-            assert values["cloud_total/cloudcover"] > 0.7
+            assert values["cloudcover/total"] > 0.7
         finally:
             await app.close()
 

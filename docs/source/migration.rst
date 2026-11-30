@@ -53,3 +53,11 @@ the package; ``catalog.filepath: data/catalog_v50.csv`` still finds it.
    ``logger: {type: influx, ...}`` needs ``pyobs-allsky-cloudcover[influx]``. ``logger.type`` has no default
    any more (it was ``influx``), so a ``logger`` block must name its type. ``measurement_log`` itself is
    optional; without it nothing is written.
+
+8. **Fixed fields.** The configurable ``measurements`` (``total``, ``zenith`` with an altitude, ``sun``, ``moon``,
+   ``change``, ``skymag``, ``extinction``, ``zero_point``, ``limiting_magnitude``) are gone, and a config that
+   still has them is rejected. The Influx point is one measurement, ``cloudcover`` (``logger.measurement``),
+   with the fields ``total``, ``zenith`` (within ``zenith_radius`` of the zenith, not above an altitude),
+   ``sky_brightness``, ``extinction`` and ``limiting_magnitude`` (means over the whole sky). Sun and moon cover,
+   the change since the last image and the zero point are no longer written. Existing dashboards and queries
+   need the new names.

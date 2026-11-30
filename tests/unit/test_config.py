@@ -47,7 +47,8 @@ def test_config_errors_are_clear(tmp_path: Path) -> None:
 
     cases = {
         "measurement_log.logger": {"type": "mongodb"},
-        "measurement_log.measurements": {"m": [{"type": "sun", "name": "sun-coverage"}]},
+        "measurement_log.measurements": {"m": [{"type": "total", "name": "total"}]},  # field evaluators are gone
+        "measurement_log.logger.measurement": "",
         "pipelines": {"dusk": {}},
         "camera.bayer": "RGBW",
         "watch.after": "shred",
