@@ -97,7 +97,6 @@ pipelines:
 measurement_log:
   logger:
     type: none
-  measurements: {}
 
 timezone: Africa/Johannesburg
 location:

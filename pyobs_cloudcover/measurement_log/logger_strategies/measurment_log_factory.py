@@ -21,6 +21,7 @@ class MeasurementLogFactory:
                 org=config["org"],
                 token=config["token"],
                 timeout=float(config.get("timeout", 10.0)),
+                measurement=config.get("measurement", "cloudcover"),
             )
         if config["type"] == "memory":
             return MemoryLog()

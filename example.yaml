@@ -63,36 +63,12 @@ measurement_log:
     bucket: "allsky"
     org: ""
     token: ""
-
-  measurements:
-    cloud_zenith:
-      - type: "zenith"
-        name: "cloudcover"
-        # lower altitude bound of the zenith region (degrees)
-        altitude: 80.0
-    cloud_total:
-      - type: "total"
-        name: "cloudcover"
-    coverage:
-      - type: "change"
-        name: "coverage-change"
-      - type: "sun"
-        name: "sun-coverage"
-        radius: 20.0
-      - type: "moon"
-        name: "moon-coverage"
-        radius: 20.0
-    sky:
-      # zenith sky brightness (mag/arcsec^2) and mean cloud extinction (mag), from the photometric mode
-      - type: "skymag"
-        name: "skymag"
-      - type: "extinction"
-        name: "extinction"
-        altitude: 30.0
-
+    # name of the InfluxDB measurement; the fields are total, zenith, sky_brightness, extinction and
+    # limiting_magnitude (the numbers of the pyobs ICloudCover state), written at the time of the image
+    # measurement: "cloudcover"
 
 # Analysis pipelines by solar altitude ([start, end) in degrees). Between them (nautical/astronomical
-# twilight) there is no result; /status says so. The colour (day) method works down to about -6 deg, the
+# twilight) there is no result; the log says so. The colour (day) method works down to about -6 deg, the
 # star (night) method needs the sky to be dark, from about -18 deg.
 pipelines:
   day:

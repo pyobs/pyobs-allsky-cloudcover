@@ -82,21 +82,17 @@ of the simulator. In outline::
     min_coverage: 0.5         # optional, see "pyobs interface"
     camera:           # Bayer pattern, orientation, timestamps, dark, hot pixels, mask, world model
       ...
-    measurement_log:  # optional: which fields to compute and where to write them (type: influx, memory or none)
+    measurement_log:  # optional: write the state to InfluxDB (type: influx, memory or none)
       logger: {type: influx, url: ..., bucket: ..., org: ..., token: ...}
-      measurements:
-        cloud_total: [{type: total, name: cloudcover}]
-        cloud_zenith: [{type: zenith, name: cloudcover, altitude: 80}]
     pipelines:
       night: {alt_interval: {end: -18}, options: {cloud_map: {threshold: 4.6}}}
       day: {alt_interval: {start: -6}, options: {cloud_map: {threshold: 1.85}}}
     location: {latitude: ..., longitude: ..., elevation: ...}
 
-The config is validated at startup. Measurement field types: ``total`` (whole sky), ``zenith`` (above
-``altitude``), ``sun``/``moon`` (within ``radius`` of it) and ``change`` (fraction of positions that changed
-since the previous image). Fractions are 0-1. From the photometric mode (night): ``skymag`` (zenith sky
-brightness, mag/arcsec^2, like pyobs' SKYMAG sensor), ``extinction`` (mean cloud extinction in mag above
-``altitude``), ``zero_point``; and ``limiting_magnitude`` (mean above ``altitude``).
+The config is validated at startup. With ``logger: {type: influx, ...}`` every analysed image writes one point
+(measurement name ``cloudcover``, or ``logger.measurement``) at the time of the image, with the numbers of the
+state: ``total``, ``zenith``, ``sky_brightness``, ``extinction`` and ``limiting_magnitude``. Fractions are 0-1;
+fields without a value are left out. The field set is fixed: there are no configurable measurements any more.
 
 Camera
 ======

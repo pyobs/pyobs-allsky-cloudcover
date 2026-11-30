@@ -21,10 +21,7 @@ LOCATION = {"longitude": 20.81, "latitude": -32.38, "elevation": 1760.0}
 def make_app() -> Application:
     return Application(
         image_sender="camera",
-        measurement_log={
-            "logger": {"type": "memory"},
-            "measurements": {"cloud": [{"type": "total", "name": "total"}]},
-        },
+        measurement_log={"logger": {"type": "memory"}},
         pipelines={},
         location=LOCATION,
     )
@@ -122,7 +119,13 @@ async def test_results_go_to_api_and_log() -> None:
     assert isinstance(strategy, MemoryLog)
     obs_time, fields = strategy.points[0]
     assert obs_time == datetime.datetime(2026, 3, 20, 22, 5, tzinfo=datetime.UTC)
-    assert fields == {"cloud": {"total": 1.0}}
+    assert fields == {
+        "total": 1.0,
+        "zenith": None,
+        "sky_brightness": None,
+        "extinction": None,
+        "limiting_magnitude": None,
+    }
     assert app._measurement is not None and app._measurement.obs_time == obs_time
 
 

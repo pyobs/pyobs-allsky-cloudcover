@@ -122,3 +122,18 @@ def test_build_state_fully_masked_is_none() -> None:
     state = build_state(info, 20.0, 0.5)
     assert state.total is None
     assert state.zenith is None
+
+
+def test_state_fields() -> None:
+    from pyobs.interfaces import CloudCoverState
+
+    from pyobs_cloudcover.cloud_cover import state_fields
+
+    state = CloudCoverState(total=0.5, extinction=0.1, pipeline="night")
+    assert state_fields(state) == {
+        "total": 0.5,
+        "zenith": None,
+        "sky_brightness": None,
+        "extinction": 0.1,
+        "limiting_magnitude": None,
+    }
