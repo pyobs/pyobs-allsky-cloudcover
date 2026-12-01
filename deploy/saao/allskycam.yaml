@@ -1,0 +1,34 @@
+# SAAO: publishes indi-allsky's "Export RAW" JPEGs for cloudcover (config.yaml). Every export is uploaded to the
+# HttpFileCache (filecache.yaml), then deleted from the export folder, and announced with a NewBitmapEvent over XMPP.
+# The module name is the XMPP user, "allskycam", which config.yaml's image_sender refers to. See README.md.
+class: pyobs.modules.image.ImageWatcherCamera
+# indi-allsky writes export/ccd_<uuid>/<YYYYMMDD>/night/<DD_HH>/raw_ccd1_<YYYYMMDD_HHMMSS>.jpg
+watchpath: /export/
+destinations:
+  - /cache/
+# checked against the full path; anchored at a / so hidden temp files don't match
+pattern: "*/raw_ccd1_*.jpg"
+# inotify only reports files once they're closed or renamed
+wait_time: 1
+# JPEGs are announced with a NewBitmapEvent; its obs_time is the exposure start in the file name (local time)
+bitmap_timestamp:
+  source: filename
+  filename_format: raw_ccd1_%Y%m%d_%H%M%S.jpg
+  timezone: Africa/Johannesburg
+bitmap_image_type: object
+# indi-allsky creates the hour directory once and keeps writing into it; don't remove it when it's empty
+remove_empty_dirs: false
+vfs:
+  class: pyobs.vfs.VirtualFileSystem
+  roots:
+    export:
+      class: pyobs.vfs.LocalFile
+      root: /var/www/html/allsky/images/export
+    cache:
+      class: pyobs.vfs.HttpFile
+      upload: http://localhost:37075/
+      token: CHANGE_ME_TOKEN
+comm:
+  class: pyobs.comm.xmpp.XmppComm
+  jid: allskycam@CHANGE_ME_DOMAIN
+  password: CHANGE_ME

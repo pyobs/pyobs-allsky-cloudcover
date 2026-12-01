@@ -1,0 +1,9 @@
+# SAAO: in-memory file cache between the ImageWatcherCamera (allskycam.yaml, uploads) and cloudcover (config.yaml,
+# downloads). cloudcover only analyses the newest frame, so 10 frames are enough; a raw JPEG export of the 4608x2592
+# sensor is a few MB, so this stays well below 100 MB. No comm: nothing talks to it over XMPP. It listens on all
+# interfaces, so the token is required.
+class: pyobs.modules.utils.HttpFileCache
+port: 37075
+cache_size: 10
+max_file_size: 20
+token: CHANGE_ME_TOKEN
