@@ -204,24 +204,20 @@ Size: at the night pipeline's `bin_size` 2 a 2028x1520 frame is 1014x760; as flo
 image plus ~3 MB per map, every minute. Needs a product binning of its own (4 gives ~1/4 of that), integer
 image data and/or tile compression (`CompImageHDU`). Decide when building it.
 
-How the GUI finds the file:
+How the GUI finds the file: a `NewImageEvent` from cloudcover (decided; no core change). Downside: a GUI that
+starts more than about a minute after the last frame drops the event as stale and shows nothing until the next
+one. The rejected alternative was an `image` field in `CloudCoverState` (retained, but a core change).
 
-- **State field (recommended):** add `image: str = ""` (VFS path of the latest product) to `CloudCoverState`.
-  The state is retained, so a GUI started later gets the latest image right away. Core change (2.34).
-- **`NewImageEvent` from cloudcover:** no core change, but a GUI that starts more than about a minute after the
-  last frame drops the event as stale and shows nothing until the next one.
+Clear pixels in `CLOUDS` drawn with a plain colormap get tinted too (e.g. white for 0 in "Reds"). Either write
+clear as NaN in the overlay or let the GUI use a colormap that's transparent at its low end.
 
 ### qfitswidget: overlay layers
 
-`QFitsWidget` already has an overlay concept (`show_overlay`, drawn after the image and blitted), but only for
-built-in items: centre mark, N/E arrows, text, zoom. There's no way to add an image layer. Proposal:
-
-- `set_overlay(name, data, cmap, vmin, vmax, alpha)` / `remove_overlay(name)`, drawn as an extra `imshow` right
-  after the image in `_draw_image` (so it's in the cached background and survives blitting), NaN transparent.
-- Overlay values in the mouse-over text (e.g. "extinction 0.8 mag").
-- Generic, so other users (e.g. a guiding or flat-field mask) get it for free.
-
-Colour `(3, H, W)` data is already supported (moved to `(H, W, 3)` in `display`).
+Done in thusser/qfitswidget#54 (not released yet): `set_overlay(name, data, cmap, vmin, vmax, alpha, visible,
+label, redraw)`, `remove_overlay`, `clear_overlays`, `set_overlay_visible`, `set_overlay_alpha`. Each layer is an
+extra `imshow` right after the image (in the cached background, survives blitting), NaN transparent, values in
+the mouse-over text, hidden with `show_overlay`. Layers stay for the next image; `redraw=False` sets several
+before one `display()`.
 
 ### pyobs-gui: `CloudCoverWidget`
 
@@ -231,7 +227,7 @@ Colour `(3, H, W)` data is already supported (moved to `(H, W, 3)` in `display`)
   the file has) and an opacity slider.
 - Needs pyobs-core >= 2.33 (the GUI pins 2.31.0) and the new qfitswidget.
 
-Order: qfitswidget overlays, cloudcover product (plus the core state field), then the widget. If this grows a
+Order: qfitswidget overlays (done), cloudcover product, then the widget. If this grows a
 design doc, it's cross-repo, so it goes to `pyobs-core/specs/`.
 
 ## Optional, lower value
