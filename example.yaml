@@ -24,6 +24,13 @@ watch:
 # zenith_radius: 20
 # min_coverage: 0.5
 
+# Overlay product for display (pyobs-gui): per result, a FITS file with the frame (binned, stretched for display)
+# and the cloud, extinction and limiting magnitude maps in its pixels, announced with a NewImageEvent.
+# filename is a VFS path and strftime format of the observation time (UTC).
+# overlay:
+#   filename: /cache/cloudcover-%Y%m%d-%H%M%S.fits
+#   binning: 4
+
 # Everything specific to the camera. Placeholders: run `pyobs-cloudcover calibrate` on a few clear-night
 # images to fit the world model and build the mask (see docs, "Setting up a new camera").
 camera:

@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from astropy.io import fits
 from pyobs.events import Event, NewImageEvent
 from pyobs.interfaces import CloudCoverState, ICloudCover
 from pyobs.modules import Module
@@ -19,6 +20,7 @@ from pyobs_cloudcover.config import MeasurementLogConfig, PipelinesConfig
 from pyobs_cloudcover.ingest.watcher import DirectoryWatcher
 from pyobs_cloudcover.measurement_log.logger_strategies.measurment_log_factory import MeasurementLogFactory
 from pyobs_cloudcover.measurement_log.measurment_logger import MeasurementLogger
+from pyobs_cloudcover.overlay import OverlayConfig, build_product
 from pyobs_cloudcover.pipeline.pipeline_controller import PipelineController
 from pyobs_cloudcover.status import ModuleStatus
 
@@ -43,6 +45,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         stale_after: float | None = None,
         zenith_radius: float = 20.0,
         min_coverage: float = 0.5,
+        overlay: dict[str, Any] | None = None,
         *args: Any,
         **kwargs: Any,
     ) -> None:
@@ -55,6 +58,8 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             zenith_radius: Radius in degrees around the zenith for the ``zenith`` field of the state.
             min_coverage: Share of the positions in an area that must have a value for ``get_cloud_cover`` (and the
                 state) to return a cloud fraction, otherwise None.
+            overlay: Write an overlay product (the frame with the cloud maps in its pixels, see ``OverlayConfig``)
+                per result and announce it with a ``NewImageEvent``. Off if not set.
         """
 
         super().__init__(*args, **kwargs)
@@ -76,6 +81,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         self._health_error = ""
         self._image_sender = image_sender
         self._camera = CameraProfile(camera)
+        self._overlay = OverlayConfig.model_validate(overlay) if overlay is not None else None
 
         self._measurement: CloudCoverageInfo | None = None
 
@@ -105,6 +111,8 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
 
         if self._image_sender is not None:
             await self.comm.register_event(NewImageEvent, self.process_new_image)
+        if self._overlay is not None:
+            await self.comm.register_event(NewImageEvent)
 
     async def close(self) -> None:
         await super().close()
@@ -222,10 +230,12 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             self._status.last_reason = reason
             return False
 
-        measurement, state = result
+        measurement, state, product = result
         self._measurement = measurement
         self._measurement_log.submit(state_fields(state), measurement.obs_time)
         await self._publish_state(state)
+        if product is not None:
+            await self._write_product(product, measurement.obs_time)
         self._status.analysed += 1
         self._status.last_obs_time = measurement.obs_time
         self._status.last_result_at = datetime.datetime.now(datetime.UTC)
@@ -234,12 +244,36 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         log.info("Finished %s.", filename)
         return True
 
+    async def _write_product(self, product: fits.HDUList, obs_time: datetime.datetime) -> None:
+        """Write the overlay product and announce it; errors are logged, the result counts anyway."""
+        if self._overlay is None:
+            return
+        filename = obs_time.astimezone(datetime.UTC).strftime(self._overlay.filename)
+        try:
+            await self.vfs.write_fits(filename, product, overwrite=True)
+            await self.comm.send_event(NewImageEvent(filename))
+        except Exception:
+            log.exception("Writing the overlay product %s failed.", filename)
+
+    def _build_product(self, frame: Frame, measurement: CloudCoverageInfo) -> fits.HDUList | None:
+        if self._overlay is None:
+            return None
+        try:
+            return build_product(frame, measurement, self._overlay.binning)
+        except Exception:
+            log.exception("Building the overlay product failed.")
+            return None
+
     def prepare(self, raw: RawImage) -> Frame:
         return self._camera.prepare(raw)
 
-    def _run_pipeline(self, raw: RawImage) -> tuple[Frame, tuple[CloudCoverageInfo, CloudCoverState] | None]:
+    def _run_pipeline(
+        self, raw: RawImage
+    ) -> tuple[Frame, tuple[CloudCoverageInfo, CloudCoverState, fits.HDUList | None] | None]:
         frame = self.prepare(raw)
         measurement = self._pipeline_controller(frame)
         if measurement is None:
             return frame, None
-        return frame, (measurement, build_state(measurement, self._zenith_radius, self._min_coverage))
+        state = build_state(measurement, self._zenith_radius, self._min_coverage)
+        # here, not later: the night pipeline's world model changes with the next frame
+        return frame, (measurement, state, self._build_product(frame, measurement))

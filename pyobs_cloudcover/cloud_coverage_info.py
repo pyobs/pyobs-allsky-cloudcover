@@ -1,6 +1,7 @@
 import datetime
 
 from pyobs_cloudcover.sky_query import SkyPixelQuery
+from pyobs_cloudcover.world_model.world_model import WorldModel
 
 
 class CloudCoverageInfo:
@@ -17,6 +18,8 @@ class CloudCoverageInfo:
         extinction_query: Cloud extinction (mag) per position, from the photometric mode.
         zero_point: Photometric zero point of the image (mag giving 1 ADU/s), if measured.
         sky_brightness: Sky surface brightness around the zenith (V mag/arcsec^2), if measured.
+        model: The world model the pipeline used for this image, in pixels binned by ``model_binning``. Only valid
+            until the pipeline analyses the next image (the night pipeline corrects it per frame).
     """
 
     def __init__(
@@ -40,3 +43,5 @@ class CloudCoverageInfo:
         self.extinction_query = extinction_query
         self.zero_point = zero_point
         self.sky_brightness = sky_brightness
+        self.model: WorldModel | None = None
+        self.model_binning = 1

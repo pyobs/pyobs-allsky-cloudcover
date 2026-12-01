@@ -190,19 +190,18 @@ world model, which lives in cloudcover. So cloudcover provides them in image pix
 
 ### Cloudcover: an overlay product per frame
 
-- After every result, write a FITS file to the VFS (e.g. `/cache/cloudcover-<time>.fits`) and announce it.
-- Primary HDU: the frame in canonical orientation (what the world model and the masks refer to), debayered and
-  binned, colour as `(3, H, W)` (core's layout, which `QFitsWidget` reads). Plus the usual header (`DATE-OBS`,
-  pipeline).
-- One image extension per map, same pixels: `CLOUDS` (0 clear, 1 cloudy, NaN no data), and at night
-  `EXTINCTION` (mag) and `LIMMAG` (mag). The day pipeline has a per-pixel map already; the night maps are on the
-  alt/az grid and get rasterised through the world model (nearest grid point per binned pixel).
-- Parts of the deleted `web_api/render.py` (in git before `2f39296`: `_display_rgb`, `_canvas_altaz`, `_sample`)
-  do most of this and can come back in a smaller form.
+Done (`pyobs_cloudcover/overlay.py`, optional `overlay: {filename, binning}` section, docs "Overlay product"):
 
-Size: at the night pipeline's `bin_size` 2 a 2028x1520 frame is 1014x760; as float32 that's ~9 MB for the colour
-image plus ~3 MB per map, every minute. Needs a product binning of its own (4 gives ~1/4 of that), integer
-image data and/or tile compression (`CompImageHDU`). Decide when building it.
+- After every result, a FITS file to the VFS (`filename` is a strftime format of the observation time), announced
+  with a `NewImageEvent`. Failures are logged, the result counts anyway.
+- Primary HDU: the frame in canonical orientation, binned by `binning` (4) and stretched for display, uint8, colour
+  as `(3, H, W)`. Header `DATE-OBS`, `PIPELINE`, `BINNING`, `IMAGETYP=cloudcover`.
+- Extensions with the same pixels, float32, tile compressed (lossless): `CLOUDS` (0 clear, 1 cloudy, NaN no
+  data), and at night `EXTINCTION` and `LIMMAG` (mag). Nearest grid position per product pixel, through the world
+  model the pipeline used for that frame (the results carry it now; the product is built before the next frame
+  changes the aligned model).
+- Size: ~1.2 MB per frame for the iagvt camera (3096x2080, 774x520 at bin 4).
+- `ImagePipeline`, `ImageWriter`, `Seeing` without `sources` pick these files up too.
 
 How the GUI finds the file: a `NewImageEvent` from cloudcover (decided; no core change). Downside: a GUI that
 starts more than about a minute after the last frame drops the event as stale and shows nothing until the next
@@ -227,7 +226,7 @@ before one `display()`.
   the file has) and an opacity slider.
 - Needs pyobs-core >= 2.33 (the GUI pins 2.31.0) and the new qfitswidget.
 
-Order: qfitswidget overlays (done), cloudcover product, then the widget. If this grows a
+Order: qfitswidget overlays (done, 1.3.0), cloudcover product (done), then the widget. If this grows a
 design doc, it's cross-repo, so it goes to `pyobs-core/specs/`.
 
 ## Optional, lower value

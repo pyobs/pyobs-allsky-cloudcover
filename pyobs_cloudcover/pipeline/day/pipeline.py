@@ -38,8 +38,12 @@ class DayPipeline(Pipeline):
         sun_masker: SunMasker,
         coverage_info_calculator: CoverageInfoCalculator,
         bin_size: int = 1,
+        model: WorldModel | None = None,
     ) -> None:
+        """``model``: the world model in pixels binned by ``bin_size``, passed on with the result."""
         self._mask = mask
+        self._model = model
+        self._bin_size = bin_size
         self._alt_az_generator = alt_az_generator
         self._cloud_map_generator = cloud_map_generator
         self._sun_masker = sun_masker
@@ -66,6 +70,7 @@ class DayPipeline(Pipeline):
             SunMasker(options.sun_apparent_size, observer),
             CoverageInfoCalculator(CoverageChangeCalculator()),
             bin_size=options.bin_size,
+            model=model,
         )
 
     def _rgb(self, frame: Frame) -> npt.NDArray[np.float64] | None:
@@ -98,4 +103,6 @@ class DayPipeline(Pipeline):
         sky_query = self._sun_masker(SkyPixelQuery(self._grid, cloud_map[self._alt_az_mask]), frame.obs_time)
         ratio_query = self._sun_masker(SkyPixelQuery(self._grid, ratio[self._alt_az_mask]), frame.obs_time)
 
-        return self._coverage_info_calculator(sky_query, frame.obs_time, ratio_query, "color_ratio", "day")
+        info = self._coverage_info_calculator(sky_query, frame.obs_time, ratio_query, "color_ratio", "day")
+        info.model, info.model_binning = self._model, self._bin_size
+        return info

@@ -80,6 +80,8 @@ of the simulator. In outline::
     stale_after: 600          # optional, off by default
     zenith_radius: 20         # optional, degrees around the zenith for the state's "zenith" value
     min_coverage: 0.5         # optional, see "pyobs interface"
+    overlay:                  # optional, see "Overlay product"
+      filename: /cache/cloudcover-%Y%m%d-%H%M%S.fits
     camera:           # Bayer pattern, orientation, timestamps, dark, hot pixels, mask, world model
       ...
     measurement_log:  # optional: write the state to InfluxDB (type: influx, memory or none)
@@ -161,6 +163,22 @@ string, when
 It goes back to ``ready`` on its own once the cause is gone. A frame without result (no pipeline for the sun's
 altitude, too few stars, ...) is not a failure. A manual error reset only lasts until the next check (every
 10 s) if the cause is still there.
+
+Overlay product
+===============
+
+With an ``overlay`` section, every result also writes a FITS file for display and announces it with a
+``NewImageEvent`` (pyobs-gui shows it with the cloud map on top):
+
+* primary HDU: the frame in canonical orientation, binned by ``overlay.binning`` (4) and stretched for display
+  (uint8, colour as (3, H, W)), with ``DATE-OBS`` and ``PIPELINE``;
+* image extensions with the same pixels: ``CLOUDS`` (1 cloudy, 0 clear, NaN unknown), and at night ``EXTINCTION``
+  and ``LIMMAG`` (mag). Tile compressed, lossless.
+
+``overlay.filename`` is a VFS path and a strftime format of the observation time (UTC); a fixed name is
+overwritten every time. The maps are put on the pixels through the world model, so they only line up once the
+camera is calibrated. Image pipelines, writers etc. that listen to ``NewImageEvent`` from every module (no
+``sources`` set) get these files too.
 
 
 Command-line tools

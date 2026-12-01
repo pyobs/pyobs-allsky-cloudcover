@@ -190,4 +190,5 @@ class NightPipeline(Pipeline):
 
         info = self._coverage_info_calculator(sky_query, obs_time, lim_mag_query, "limiting_magnitude", "night")
         info.extinction_query, info.zero_point, info.sky_brightness = extinction_query, zero_point, brightness
+        info.model, info.model_binning = self._model, self._preprocess.bin_size
         return info
