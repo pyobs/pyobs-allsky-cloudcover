@@ -8,10 +8,10 @@ the package; ``catalog.filepath: data/catalog_v50.csv`` still finds it.
 
 1. **Image source.** ``image_sender`` (the name of a pyobs camera module) is the only image source and is
    required; the module also needs a ``vfs`` that reaches the images and a ``comm``. To analyse files from a
-   directory, run core's ``ImageWatcherCamera`` on it (``examples/*.camera.yaml``). It deletes every file
-   once copied, so let the capture software write into a spool directory, not its archive. JPEG, PNG and TIFF
-   arrive as ``NewBitmapEvent``; its ``obs_time`` takes precedence over ``camera.timestamp`` (``offset`` still
-   applies). A ``watch`` section (only in unreleased development versions) is rejected.
+   directory, run core's ``ImageWatcherCamera`` on it (``examples/*.camera.yaml``). By default it deletes
+   every file once copied; with ``keep: true`` it watches the capture software's archive and leaves the
+   files there (pyobs-core 2.35). JPEG, PNG and TIFF arrive as ``NewBitmapEvent``; its ``obs_time`` takes
+   precedence over ``camera.timestamp`` (``offset`` still applies). A ``watch`` section (only in unreleased development versions) is rejected.
 
 2. **Camera section.** Move the ``world_model`` out of the pipelines into a top-level ``camera`` section.
    Its coordinates change, though:

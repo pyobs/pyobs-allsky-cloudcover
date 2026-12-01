@@ -1,9 +1,12 @@
 # Publishes the images the Pi all-sky scripts write for pyobs-allsky-cloudcover (rpi-hq.yaml), which listens to the
-# module name "allskycam". Every file is copied to /images/ and then DELETED from /spool/: let the capture
-# software write (or export) into a spool directory of its own, never into its archive. /images/ grows, so expire
-# old files there (e.g. systemd-tmpfiles). Add a pyobs comm (e.g. XMPP) as user "allskycam", that's the module name.
+# module name "allskycam". Watches the archive directly: every new file is copied to /images/ and left where it is
+# (keep). The newest file handled is remembered in the VFS root "pyobs" (/opt/pyobs/storage by default, must be
+# writable), so a restart picks up only newer files; on the first start, the files already there are skipped. /images/
+# grows, so expire old files there (e.g. systemd-tmpfiles). Add a pyobs comm (e.g. XMPP) as user "allskycam", that's
+# the module name.
 class: pyobs.modules.image.ImageWatcherCamera
-watchpath: /spool/
+watchpath: /archive/
+keep: true
 destinations:
   - /images/
 pattern: "*/image-*.fits"
@@ -12,9 +15,9 @@ wait_time: 1
 vfs:
   class: pyobs.vfs.VirtualFileSystem
   roots:
-    spool:
+    archive:
       class: pyobs.vfs.LocalFile
-      root: /var/spool/allsky
+      root: /var/lib/allsky/images
     images:
       class: pyobs.vfs.LocalFile
       root: /var/cache/allsky
