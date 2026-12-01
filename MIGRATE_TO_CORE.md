@@ -13,7 +13,7 @@ The real duplicates are infrastructure (1-7), plus two gaps that need something 
 | # | Cloudcover | Core | Action |
 |---|---|---|---|
 | 1 | hand-written factories with hardcoded class names | `pyobs.object.get_object` | **Done** (world models use `get_object`, the others are gone) |
-| 2 | `ingest/watcher.py` (`DirectoryWatcher`) | `ImageWatcherCamera` | **Use core for FITS**, keep watcher for the rest (or extend core) |
+| 2 | `ingest/watcher.py` (`DirectoryWatcher`) | `ImageWatcherCamera` | **Use core** (both deployments do already); watcher has no user, could go |
 | 3 | `measurement_log/` strategies + retry queue | `pyobs.utils.publisher.Publisher` | **Move into core** as an Influx publisher + buffered publisher (smaller now, see 3) |
 | 4 | `camera/bayer.py` | nothing | **Move into core** as a `Debayer` processor + header helper |
 | 5 | `obs_time.py` | nothing comparable | **Move into core** (`pyobs.utils.fits` or `pyobs.utils.time`) |
@@ -66,31 +66,50 @@ Core gained `ImageWatcherCamera` in 2.32.0 ("publish images from a camera pyobs 
 allsky camera"). Cloudcover already consumes `NewImageEvent` via `image_sender`, so for FITS-writing cameras
 the `watch:` section is redundant: run an `ImageWatcherCamera` and set `image_sender` to it.
 
-It is not a drop-in replacement though. Gaps, in order of importance:
+This is what both deployments do already (`pyobs-iagvt/config/allsky/allskycam.yaml`,
+`pyobs-iag50/config/allsky/allskycam.yaml`): Allsky's flow runs `allsky2fits.py`, which writes FITS into
+`/var/spool/allsky-fits/<site>`, an `ImageWatcherCamera` called `allskycam` uploads them to the server's
+`/cache/` and announces them, cloudcover has `image_sender: allskycam` and no `watch:`. So `DirectoryWatcher`
+currently has no user.
 
-1. **Non-FITS files.** `ImageWatcherCamera` only announces FITS images. Cloudcover's reader handles
-   PNG/TIFF/JPEG/DNG (`camera/reader.py`), and the analysis side reads them via `vfs.read_image`, which is FITS
-   only. Cameras writing PNG/JPEG (common for cheap allsky setups) still need `watch:`.
-2. **Files are always deleted.** `ImageWatcher` copies to `destinations` and then removes the source. Cloudcover
-   defaults to `after: keep` (the capture software or another tool owns the files). Core has no keep mode.
-3. **Backlog.** On start `ImageWatcher` queues and copies every existing file, each producing a
-   `NewImageEvent`. Cloudcover only analyses the newest anyway (`submit_image` drops older ones), so the result
-   is right, but on a directory with a night's worth of images that's a lot of pointless copying. Cloudcover's
-   watcher has a state file and `process_existing` for this.
-4. **Extra copy.** `ImageWatcherCamera` needs at least one destination, so every image is written twice.
+The gaps first listed here, checked against that setup:
+
+1. **Non-FITS files.** `ImageWatcherCamera` only announces FITS, and cloudcover reads event images with
+   `vfs.read_image` (FITS only). Avoided by `allsky2fits.py`. Still a gap for a setup without a converter.
+2. **Files are always deleted.** Fine for a spool directory pyobs owns. Only a problem if the capture software
+   or another tool owns the files, which isn't the case here.
+3. **Backlog.** Still real. On start, `ImageWatcher` uploads and announces every file in the spool. Cloudcover
+   only analyses the newest (`submit_image` drops older ones), so the result is right, but after a long outage
+   that's a night's worth of frames over HTTP for nothing. Cloudcover's watcher has a state file and only
+   reports the newest.
+4. **Extra copy.** Not waste here: the copy to `/cache/` is the transport to the server.
+
+Not listed before (from reading the code, not tested):
+
+- **No settle check when polling.** Core waits `wait_time` after it first sees a file. Cloudcover waits until
+  size and mtime haven't changed for `settle_time`. Only matters for poll mode (e.g. NFS); both deployments use
+  inotify.
+- **Hidden files.** Cloudcover ignores dotfiles. Core matches `pattern` against the full path, so a temp file
+  written as e.g. `.tmp-x.fits` and then renamed is queued and fails with a terminal ERROR once it's gone.
+  Depends on how `allsky2fits.py` writes, not checked (it's not in this workspace).
+- **Headers.** The observation time and the Bayer pattern come from the FITS header, so this works only as long
+  as `allsky2fits.py` writes `DATE-OBS` and `BAYERPAT` (or what `obs_time`/`bayer` understand). Inferred, not
+  checked.
 
 Options:
 
-- **A (recommended):** document `ImageWatcherCamera` + `image_sender` as the default for FITS cameras, keep
-  `DirectoryWatcher` for non-FITS and keep-in-place setups. No core change. Cloudcover keeps ~220 lines it
-  could otherwise drop.
-- **B:** extend core `ImageWatcher` with a keep mode (`remove: false`) and optional "newest only" startup
-  scan. Then cloudcover's watcher is only needed for non-FITS. Touches a module with three recent hardening
-  rounds (`specs/design/2026-08-20-*`, `2026-09-02-*`, `2026-09-17-*`), so it needs its own design doc. Keep
-  mode also conflicts with the current "a file that stays in watchpath is a stuck file" semantics.
-- **C:** do nothing.
+- **A (current state):** document `ImageWatcherCamera` + `image_sender` (plus a converter for non-FITS cameras)
+  as the default, keep `DirectoryWatcher` for setups without one. No core change.
+- **A':** like A, but delete `DirectoryWatcher` (~220 lines), since nobody uses it. `camera/reader.py` stays, the
+  CLI and evaluation read PNG/JPEG with it. The module loses direct PNG/JPEG input; a cheap camera then needs a
+  converter like `allsky2fits.py`.
+- **B:** a "newest only" startup option in core `ImageWatcher` (skip, or just delete, all but the newest file
+  in `watchpath` on start). The only change with a current user, because of the upload cost after downtime.
+  Touches a module with three recent hardening rounds (`specs/design/2026-08-20-*`, `2026-09-02-*`,
+  `2026-09-17-*`), so it needs its own design doc. A keep mode has no user and conflicts with the "a file that
+  stays in watchpath is a stuck file" semantics, so drop it.
 
-I'd do A now and B only if a second user needs keep mode.
+I'd do A now (docs only), A' once nobody objects, and B only if the backlog upload turns out to hurt in practice.
 
 ## 3. Measurement log: move into core as publishers
 
@@ -255,7 +274,8 @@ Done in pyobs/pyobs-gui#276 (`pyobs_gui/cloudcoverwidget.py`):
 
 ## What is left, in order
 
-1. Docs: `ImageWatcherCamera` + `image_sender` as the FITS default (2A).
+1. Docs: `ImageWatcherCamera` + `image_sender` as the default (2A), then decide on removing `DirectoryWatcher`
+   (2A'). Check how `allsky2fits.py` writes (temp file names, headers) on the way.
 2. Core: `InfluxPublisher` + `BufferedPublisher` (3), then switch cloudcover. Needs the timestamp decision.
 3. Core: `Debayer` processor + header helper (4), check the pyobs-asi `BAYERPAT` question on the way.
 4. Core: `parse_time` (5).
