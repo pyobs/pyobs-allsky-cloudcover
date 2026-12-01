@@ -8,7 +8,7 @@ left. The design of the interface is in `pyobs-core/specs/design/icloudcover.md`
 
 The overlap is smaller than it looks. Most of cloudcover is all-sky specific (world models, star
 matching, limiting magnitude, photometric calibration, simulator) and has no counterpart in core.
-The real duplicates are infrastructure (1-7), plus one gap where core needs something new (8):
+The real duplicates are infrastructure (1-7), plus two gaps that need something new (8, 9):
 
 | # | Cloudcover | Core | Action |
 |---|---|---|---|
@@ -20,6 +20,7 @@ The real duplicates are infrastructure (1-7), plus one gap where core needs some
 | 6 | `status.py` | `Module.set_state` / `set_error_string` | **Done** |
 | 7 | pydantic validate, then `model_dump()` to dicts | `pyobs_model_validate`, `pydantic_to_schema` | **Mostly done** (pipelines, no factories); logger config still dumped to a dict |
 | 8 | results only over HTTP | interfaces + module state | **Done**: `ICloudCover` in core 2.33.0, HTTP server removed |
+| 9 | no images since the HTTP server is gone | `NewImageEvent`, `QFitsWidget` | **New**: overlay product in cloudcover, overlay layers in qfitswidget, widget in pyobs-gui |
 
 Everything else should stay in cloudcover (see the last section for why).
 
@@ -178,6 +179,61 @@ Open: `zenith_radius` (20 deg) and `min_coverage` (0.5) are guesses, never tried
 and a "too cloudy" threshold in `Mastermind` or the scheduler are not built (see the plan, step 9, and the design
 doc).
 
+## 9. GUI: state and all-sky image with cloud overlay
+
+Goal: a `CloudCoverWidget` in pyobs-gui showing the `CloudCoverState` numbers and the latest all-sky image as the
+camera sees it, with the cloud map (and the other maps) as switchable overlays. Fills plan step 9 in
+`pyobs-core/specs/plans/2026-11-30-icloudcover.md`, extended by the image.
+
+The GUI can't place the maps itself: they're values per alt/az position, and putting them on pixels needs the
+world model, which lives in cloudcover. So cloudcover provides them in image pixels, and the GUI only draws.
+
+### Cloudcover: an overlay product per frame
+
+- After every result, write a FITS file to the VFS (e.g. `/cache/cloudcover-<time>.fits`) and announce it.
+- Primary HDU: the frame in canonical orientation (what the world model and the masks refer to), debayered and
+  binned, colour as `(3, H, W)` (core's layout, which `QFitsWidget` reads). Plus the usual header (`DATE-OBS`,
+  pipeline).
+- One image extension per map, same pixels: `CLOUDS` (0 clear, 1 cloudy, NaN no data), and at night
+  `EXTINCTION` (mag) and `LIMMAG` (mag). The day pipeline has a per-pixel map already; the night maps are on the
+  alt/az grid and get rasterised through the world model (nearest grid point per binned pixel).
+- Parts of the deleted `web_api/render.py` (in git before `2f39296`: `_display_rgb`, `_canvas_altaz`, `_sample`)
+  do most of this and can come back in a smaller form.
+
+Size: at the night pipeline's `bin_size` 2 a 2028x1520 frame is 1014x760; as float32 that's ~9 MB for the colour
+image plus ~3 MB per map, every minute. Needs a product binning of its own (4 gives ~1/4 of that), integer
+image data and/or tile compression (`CompImageHDU`). Decide when building it.
+
+How the GUI finds the file:
+
+- **State field (recommended):** add `image: str = ""` (VFS path of the latest product) to `CloudCoverState`.
+  The state is retained, so a GUI started later gets the latest image right away. Core change (2.34).
+- **`NewImageEvent` from cloudcover:** no core change, but a GUI that starts more than about a minute after the
+  last frame drops the event as stale and shows nothing until the next one.
+
+### qfitswidget: overlay layers
+
+`QFitsWidget` already has an overlay concept (`show_overlay`, drawn after the image and blitted), but only for
+built-in items: centre mark, N/E arrows, text, zoom. There's no way to add an image layer. Proposal:
+
+- `set_overlay(name, data, cmap, vmin, vmax, alpha)` / `remove_overlay(name)`, drawn as an extra `imshow` right
+  after the image in `_draw_image` (so it's in the cached background and survives blitting), NaN transparent.
+- Overlay values in the mouse-over text (e.g. "extinction 0.8 mag").
+- Generic, so other users (e.g. a guiding or flat-field mask) get it for free.
+
+Colour `(3, H, W)` data is already supported (moved to `(H, W, 3)` in `display`).
+
+### pyobs-gui: `CloudCoverWidget`
+
+- Registered for `ICloudCover` in `mainwindow.py`, like `IWeather` -> `WeatherWidget`.
+- State panel: total, zenith, sky brightness, extinction, limiting magnitude, pipeline, age of `obs_time`.
+- `QFitsWidget` with the product, a layer selector (none, clouds, extinction, limiting magnitude; only the ones
+  the file has) and an opacity slider.
+- Needs pyobs-core >= 2.33 (the GUI pins 2.31.0) and the new qfitswidget.
+
+Order: qfitswidget overlays, cloudcover product (plus the core state field), then the widget. If this grows a
+design doc, it's cross-repo, so it goes to `pyobs-core/specs/`.
+
 ## Optional, lower value
 
 - **Hot pixels.** `_replace_hot_pixels` (Bayer-safe median of same-colour neighbours) and
@@ -209,4 +265,6 @@ doc).
 2. Core: `InfluxPublisher` + `BufferedPublisher` (3), then switch cloudcover. Needs the timestamp decision.
 3. Core: `Debayer` processor + header helper (4), check the pyobs-asi `BAYERPAT` question on the way.
 4. Core: `parse_time` (5).
-5. Try `ICloudCover` on real frames and fix `zenith_radius` and `min_coverage`; then a GUI widget (plan step 9).
+5. Try `ICloudCover` on real frames and fix `zenith_radius` and `min_coverage` (`pytel-dev/configs/cloudcover.yaml`
+   runs against iagvtsrv's allskycam; needs a calibration of that camera first).
+6. GUI: overlay layers in qfitswidget, overlay product in cloudcover, `CloudCoverWidget` in pyobs-gui (9).
