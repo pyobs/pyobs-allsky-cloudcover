@@ -1,7 +1,7 @@
 # Cloudcover vs. pyobs-core: what to reuse, what to move
 
 Survey of `pyobs_cloudcover` against `pyobs-core`. First written against core 2.32.0 and cloudcover `e087866`;
-items 1, 6, 7 and 8 are done since (core 2.33.0 added `ICloudCover`). Not a plan, just the findings and what is
+items 1, 6, 7, 8 and 9 are done since (core 2.33.0 added `ICloudCover`). Not a plan, just the findings and what is
 left. The design of the interface is in `pyobs-core/specs/design/icloudcover.md`.
 
 ## Summary
@@ -20,14 +20,14 @@ The real duplicates are infrastructure (1-7), plus two gaps that need something 
 | 6 | `status.py` | `Module.set_state` / `set_error_string` | **Done** |
 | 7 | pydantic validate, then `model_dump()` to dicts | `pyobs_model_validate`, `pydantic_to_schema` | **Mostly done** (pipelines, no factories); logger config still dumped to a dict |
 | 8 | results only over HTTP | interfaces + module state | **Done**: `ICloudCover` in core 2.33.0, HTTP server removed |
-| 9 | no images since the HTTP server is gone | `NewImageEvent`, `QFitsWidget` | **New**: overlay product in cloudcover, overlay layers in qfitswidget, widget in pyobs-gui |
+| 9 | no images since the HTTP server is gone | `NewImageEvent`, `QFitsWidget` | **Done**: overlay product in cloudcover, overlay layers in qfitswidget 1.3.1, `CloudCoverWidget` in pyobs-gui |
 
 Everything else should stay in cloudcover (see the last section for why).
 
 ## 1. Factories: use `get_object`
 
 `WorldModelFactory`, `MeasurementLogFactory`, `FieldEvaluatorFactory`, `StarReverseMatcherFactory`,
-`PipelineControllerFactory` etc. map config strings to classes by hand.
+`PipelineControllerFactory` etc. mapped config strings to classes by hand.
 
 The worst case was `world_model/world_model_factory.py`: it already called `pyobs.object.get_object`, but only
 after whitelisting four class strings. A user couldn't plug in their own `WorldModel` subclass, which is exactly
@@ -175,9 +175,8 @@ fraction in a circle (`None` if there is no recent result or less than `min_cove
 `/status`, the dashboard images) is gone, and so are the configurable field evaluators. Details and the
 reasons: `pyobs-core/specs/design/icloudcover.md`.
 
-Open: `zenith_radius` (20 deg) and `min_coverage` (0.5) are guesses, never tried on real frames. A GUI widget
-and a "too cloudy" threshold in `Mastermind` or the scheduler are not built (see the plan, step 9, and the design
-doc).
+Open: `zenith_radius` (20 deg) and `min_coverage` (0.5) are guesses, never tried on real frames. A "too cloudy"
+threshold in `Mastermind` or the scheduler is not built (see the design doc). The GUI widget is done (see 9).
 
 ## 9. GUI: state and all-sky image with cloud overlay
 
@@ -207,12 +206,12 @@ How the GUI finds the file: a `NewImageEvent` from cloudcover (decided; no core 
 starts more than about a minute after the last frame drops the event as stale and shows nothing until the next
 one. The rejected alternative was an `image` field in `CloudCoverState` (retained, but a core change).
 
-Clear pixels in `CLOUDS` drawn with a plain colormap get tinted too (e.g. white for 0 in "Reds"). Either write
-clear as NaN in the overlay or let the GUI use a colormap that's transparent at its low end.
+Clear pixels in `CLOUDS` drawn with a plain colormap get tinted too (e.g. white for 0 in "Reds"). The GUI handles
+this: it draws only cloudy pixels (>= 0.5) and sets the rest to NaN. The file keeps 0 for clear.
 
 ### qfitswidget: overlay layers
 
-Done in thusser/qfitswidget#54 (not released yet): `set_overlay(name, data, cmap, vmin, vmax, alpha, visible,
+Done in thusser/qfitswidget#54 (released, pyobs-gui requires 1.3.1): `set_overlay(name, data, cmap, vmin, vmax, alpha, visible,
 label, redraw)`, `remove_overlay`, `clear_overlays`, `set_overlay_visible`, `set_overlay_alpha`. Each layer is an
 extra `imshow` right after the image (in the cached background, survives blitting), NaN transparent, values in
 the mouse-over text, hidden with `show_overlay`. Layers stay for the next image; `redraw=False` sets several
@@ -220,14 +219,13 @@ before one `display()`.
 
 ### pyobs-gui: `CloudCoverWidget`
 
+Done in pyobs/pyobs-gui#276 (`pyobs_gui/cloudcoverwidget.py`):
+
 - Registered for `ICloudCover` in `mainwindow.py`, like `IWeather` -> `WeatherWidget`.
 - State panel: total, zenith, sky brightness, extinction, limiting magnitude, pipeline, age of `obs_time`.
 - `QFitsWidget` with the product, a layer selector (none, clouds, extinction, limiting magnitude; only the ones
   the file has) and an opacity slider.
-- Needs pyobs-core >= 2.33 (the GUI pins 2.31.0) and the new qfitswidget.
-
-Order: qfitswidget overlays (done, 1.3.0), cloudcover product (done), then the widget. If this grows a
-design doc, it's cross-repo, so it goes to `pyobs-core/specs/`.
+- Requires pyobs-core >= 2.33.0 and qfitswidget >= 1.3.1.
 
 ## Optional, lower value
 
@@ -243,8 +241,9 @@ design doc, it's cross-repo, so it goes to `pyobs-core/specs/`.
 
 - **World models** (`FisheyeModel`, `PointedModel`, `ScaledModel`, `AlignedModel`) and the astrometric
   calibration (`calibration/astrometry.py`, `pointed.py`). Generic for all-sky cameras, but there's one user.
-  Moving it adds a core API to maintain for no current gain. Revisit if a second all-sky consumer appears
-  (e.g. a GUI overlay).
+  Moving it adds a core API to maintain for no current gain. The GUI overlay didn't change that: it gets the
+  maps in pixels from the overlay product (9) and never needs the world model. Revisit if a second all-sky
+  consumer needs alt/az to pixel itself.
 - **Star detection and photometry.** Core's `DaophotSourceDetection`/`SepSourceDetection` and the photutils/SEP
   photometry processors work on detected sources in an `Image`. Cloudcover does forced photometry at predicted
   catalogue positions on binned arrays, vectorised, and its thresholds are tuned against that. Swapping would
@@ -261,5 +260,5 @@ design doc, it's cross-repo, so it goes to `pyobs-core/specs/`.
 3. Core: `Debayer` processor + header helper (4), check the pyobs-asi `BAYERPAT` question on the way.
 4. Core: `parse_time` (5).
 5. Try `ICloudCover` on real frames and fix `zenith_radius` and `min_coverage` (`pytel-dev/configs/cloudcover.yaml`
-   runs against iagvtsrv's allskycam; needs a calibration of that camera first).
-6. GUI: overlay layers in qfitswidget, overlay product in cloudcover, `CloudCoverWidget` in pyobs-gui (9).
+   runs against iagvtsrv's allskycam; needs a calibration of that camera first). This is the only one that
+   blocks using `ICloudCover` in operation.
