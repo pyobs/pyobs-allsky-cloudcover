@@ -30,7 +30,6 @@ def test_set_up_a_camera_with_the_cli(tmp_path: Path, capsys: pytest.CaptureFixt
     config = {
         "camera": {"bayer": "BGGR", "bit_depth": 12},
         "location": {"latitude": -32.38, "longitude": 20.81, "elevation": 1760.0},
-        "watch": {"path": str(tmp_path), "pattern": "image-*.fits"},
         "pipelines": {"night": {"alt_interval": {"end": -18}, "options": {}}},
     }
     config_path = tmp_path / "config.yaml"
@@ -72,7 +71,8 @@ def test_set_up_a_camera_with_the_cli(tmp_path: Path, capsys: pytest.CaptureFixt
         path = write(cloudy, T0 + datetime.timedelta(hours=1, minutes=30 * i), archive)
         GroundTruth.path_for(path).unlink()  # a real archive has no ground truth
     capsys.readouterr()
-    assert main(["replay", str(config_path), str(archive), "--csv", str(tmp_path / "replay.csv")]) == 0
+    csv = str(tmp_path / "replay.csv")
+    assert main(["replay", str(config_path), str(archive), "--pattern", "image-*.fits", "--csv", csv]) == 0
     out = capsys.readouterr().out
     threshold = float(out.split("suggested night threshold: ")[1].split()[0])
     assert 3.0 < threshold < 6.0

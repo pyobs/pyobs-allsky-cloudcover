@@ -2,10 +2,15 @@
 # The camera of the simulator preset 'zwo-asi224mc' (pyobs-cloudcover-sim --preset zwo-asi224mc); thresholds tuned
 # on simulated nights/days with benchmarks/accuracy.py --tune.
 class: pyobs_cloudcover.application.Application
-watch:
-  path: /var/lib/allsky/images
-  pattern: ccd1_*.fits
-  after: keep
+# Images come from the ImageWatcherCamera in zwo-asi224mc.camera.yaml (module name "allskycam"), copied to /images/.
+# Both modules need a pyobs comm (e.g. XMPP) that reaches the other one; add yours here.
+image_sender: allskycam
+vfs:
+  class: pyobs.vfs.VirtualFileSystem
+  roots:
+    images:
+      class: pyobs.vfs.LocalFile
+      root: /var/cache/allsky
 camera:
   world_model:
     class: pyobs_cloudcover.world_model.FisheyeModel

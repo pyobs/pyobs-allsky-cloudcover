@@ -1,4 +1,5 @@
-"""End to end: simulated images -> the real module (pyobs, local comm) -> measurement log and web API."""
+"""End to end: simulated images, announced by a camera module -> the real module (pyobs, local comm) -> measurement
+log."""
 
 import asyncio
 import datetime
@@ -6,10 +7,13 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 import yaml
-from pyobs.events import NewImageEvent
+from PIL import Image as PILImage
+from pyobs.events import NewBitmapEvent, NewImageEvent
 from pyobs.modules import Module
+from pyobs.utils.time import Time
 
 from pyobs_cloudcover.application import Application
 from pyobs_cloudcover.measurement_log.logger_strategies.memory import MemoryLog
@@ -20,23 +24,35 @@ NIGHT = datetime.datetime(2026, 3, 20, 22, 0, tzinfo=datetime.UTC)
 SCALE = 1.0
 
 
-def module_config(preset: str, watch_dir: Path, name: str) -> dict[str, Any]:
-    """The preset's example config, pointed at a temp directory, an in-memory measurement log and a local comm."""
+def vfs_config(images: Path) -> dict[str, Any]:
+    return {
+        "class": "pyobs.vfs.VirtualFileSystem",
+        "roots": {"cam": {"class": "pyobs.vfs.LocalFile", "root": str(images)}},
+    }
+
+
+def module_config(preset: str, images: Path, name: str, sender: str) -> dict[str, Any]:
+    """The preset's example config, listening to ``sender``, with a VFS root ``/cam`` at ``images``, an in-memory
+    measurement log and a local comm."""
     config = yaml.safe_load((ROOT / "examples" / f"{preset}.yaml").read_text())
     config.pop("class")
-    config["watch"] = {
-        "path": str(watch_dir),
-        "pattern": config["watch"]["pattern"],
-        "poll": True,
-        "poll_interval": 0.1,
-        "settle_time": 0.2,
-    }
+    config["image_sender"] = sender
+    config["vfs"] = vfs_config(images)
     config["camera"]["world_model"] = Simulator(get_preset(preset, SCALE)).world_model.to_config()
     # learn the zero point (the first frame is overcast, so the limiting magnitude decides until a clear one)
     config["pipelines"]["night"]["options"].pop("photometry", None)
     config["measurement_log"]["logger"] = {"type": "memory"}
     config["comm"] = {"class": "pyobs.comm.local.LocalComm", "name": name}
     return config
+
+
+def camera_module(images: Path, name: str) -> Module:
+    """Stands in for the ImageWatcherCamera: sends NewImageEvents for files in the same VFS root."""
+    return Module(comm={"class": "pyobs.comm.local.LocalComm", "name": name}, vfs=vfs_config(images))
+
+
+async def publish(camera: Module, path: Path) -> None:
+    await camera.comm.send_event(NewImageEvent(f"/cam/{path.name}"))
 
 
 async def wait_for_points(log: MemoryLog, count: int, timeout: float = 30) -> None:
@@ -49,19 +65,21 @@ async def wait_for_points(log: MemoryLog, count: int, timeout: float = 30) -> No
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("preset", ["zwo-asi224mc", "zwo-asi178mm"])
-async def test_watched_directory_to_influx_and_query(preset: str, tmp_path: Path) -> None:
-    watch = tmp_path / "images"
-    watch.mkdir()
-    app = Application(**module_config(preset, watch, f"cloudcover-{preset}"))
+async def test_new_images_to_measurement_log_and_query(preset: str, tmp_path: Path) -> None:
+    images = tmp_path / "images"
+    images.mkdir()
+    app = Application(**module_config(preset, images, f"cloudcover-{preset}", f"camera-{preset}"))
+    camera = camera_module(images, f"camera-{preset}")
     log = app._measurement_log.strategy
     assert isinstance(log, MemoryLog)
     await app.open()
+    await camera.open()
     try:
         # first an overcast frame, then a clear one 10 minutes later; the simulator acts as the camera
         for minutes, cover in ((0, 1.0), (10, 0.0)):
             sim = Simulator(get_preset(preset, SCALE), clouds=[CloudLayer(cover=cover, seed=5)], seed=5)
             frame = sim.render(NIGHT + datetime.timedelta(minutes=minutes))
-            frame.write(watch)
+            await publish(camera, frame.write(images))
             await wait_for_points(log, 1 if cover == 1.0 else 2)
 
         (t1, overcast), (t2, clear) = log.points
@@ -81,37 +99,25 @@ async def test_watched_directory_to_influx_and_query(preset: str, tmp_path: Path
         assert status["frames"]["analysed"] == 2 and status["frames"]["failed"] == 0
         assert status["pipeline"] == "night" and status["last_obs_time"] == t2.isoformat()
     finally:
+        await camera.close()
         await app.close()
 
 
 @pytest.mark.asyncio
-async def test_new_image_event_input(tmp_path: Path) -> None:
-    """Images sent by a pyobs camera module (NewImageEvent + VFS) instead of a watched directory."""
-    images = tmp_path / "vfs"
+async def test_events_from_other_modules_are_ignored(tmp_path: Path) -> None:
+    images = tmp_path / "images"
     images.mkdir()
-    vfs = {
-        "class": "pyobs.vfs.VirtualFileSystem",
-        "roots": {"cam": {"class": "pyobs.vfs.LocalFile", "root": str(images)}},
-    }
-
-    config = module_config("zwo-asi224mc", tmp_path / "unused", "cloudcover-events")
-    del config["watch"]
-    config["image_sender"] = "camera-e2e"
-    app = Application(**config, vfs=vfs)
-    camera = Module(comm={"class": "pyobs.comm.local.LocalComm", "name": "camera-e2e"}, vfs=vfs)
+    app = Application(**module_config("zwo-asi224mc", images, "cloudcover-other", "camera-a"))
+    other = camera_module(images, "camera-b")
     await app.open()
-    await camera.open()
+    await other.open()
     try:
         sim = Simulator(get_preset("zwo-asi224mc", SCALE), clouds=[CloudLayer(cover=1.0, seed=5)], seed=5)
-        frame = sim.render(NIGHT)
-        path = frame.write(images)
-        await camera.comm.send_event(NewImageEvent(f"/cam/{path.name}"))
-        log = app._measurement_log.strategy
-        assert isinstance(log, MemoryLog)
-        await wait_for_points(log, 1)
-        assert log.points[0][1]["total"] > 0.7
+        await publish(other, sim.render(NIGHT).write(images))
+        await asyncio.sleep(1.0)
+        assert app._status.received == 0
     finally:
-        await camera.close()
+        await other.close()
         await app.close()
 
 
@@ -124,9 +130,9 @@ async def test_real_influxdb(tmp_path: Path) -> None:
     with influx_module.InfluxDb2Container(
         init_mode="setup", admin_token=token, org_name=org, bucket=bucket, username="test", password="5_B2D_Y-Y7hL"
     ) as influx:
-        watch = tmp_path / "images"
-        watch.mkdir()
-        config = module_config("zwo-asi224mc", watch, "cloudcover-influx")
+        images = tmp_path / "images"
+        images.mkdir()
+        config = module_config("zwo-asi224mc", images, "cloudcover-influx", "camera-influx")
         config["measurement_log"]["logger"] = {
             "type": "influx",
             "url": influx.get_url(),
@@ -135,10 +141,12 @@ async def test_real_influxdb(tmp_path: Path) -> None:
             "token": token,
         }
         app = Application(**config)
+        camera = camera_module(images, "camera-influx")
         await app.open()
+        await camera.open()
         try:
             sim = Simulator(get_preset("zwo-asi224mc", SCALE), clouds=[CloudLayer(cover=1.0, seed=5)], seed=5)
-            sim.render(NIGHT).write(watch)
+            await publish(camera, sim.render(NIGHT).write(images))
             client, _ = influx.get_client(token=token, org_name=org)
             for _ in range(300):
                 tables = client.query_api().query(
@@ -150,7 +158,38 @@ async def test_real_influxdb(tmp_path: Path) -> None:
             values = {r.get_measurement() + "/" + r.get_field(): r.get_value() for t in tables for r in t.records}
             assert values["cloudcover/total"] > 0.7
         finally:
+            await camera.close()
             await app.close()
+
+
+@pytest.mark.asyncio
+async def test_bitmap_with_obs_time_from_event(tmp_path: Path) -> None:
+    """A PNG announced with NewBitmapEvent: decoded from the VFS, timed by the event, not by the file name."""
+    images = tmp_path / "images"
+    images.mkdir()
+    app = Application(**module_config("budget-8bit", images, "cloudcover-bitmap", "camera-bitmap"))
+    camera = camera_module(images, "camera-bitmap")
+    log = app._measurement_log.strategy
+    assert isinstance(log, MemoryLog)
+    await app.open()
+    await camera.open()
+    try:
+        sim = Simulator(get_preset("budget-8bit", SCALE), clouds=[CloudLayer(cover=1.0, seed=5)], seed=5)
+        frame = sim.render(NIGHT)
+        assert frame.raw.dtype == np.uint8
+        # lossless 8-bit mosaic; a name the configured filename_format doesn't match, so only the event can time it
+        PILImage.fromarray(frame.raw).save(images / "frame.png")
+        await camera.comm.send_event(NewBitmapEvent("/cam/frame.png", obs_time=Time(NIGHT)))
+        await wait_for_points(log, 1)
+
+        ((t, values),) = log.points
+        assert t == NIGHT
+        assert values["total"] > 0.7
+        status = app._status.to_dict()
+        assert status["frames"]["analysed"] == 1 and status["frames"]["failed"] == 0
+    finally:
+        await camera.close()
+        await app.close()
 
 
 def test_truth_sidecars_are_not_mistaken_for_images(tmp_path: Path) -> None:

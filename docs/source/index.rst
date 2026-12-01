@@ -73,9 +73,9 @@ Configuration
 of the simulator. In outline::
 
     class: pyobs_cloudcover.application.Application
-    watch:            # directory the capture software writes into (and/or image_sender: <camera module>)
-      path: /var/lib/allsky/images
-      pattern: "*.fits"
+    image_sender: allskycam   # the camera module, e.g. an ImageWatcherCamera (examples/*.camera.yaml)
+    vfs: ...                  # with the root that module copies images to
+    comm: ...                 # a pyobs comm that reaches it
     error_after_failures: 3   # optional, see "Module state"
     stale_after: 600          # optional, off by default
     zenith_radius: 20         # optional, degrees around the zenith for the state's "zenith" value
@@ -107,7 +107,8 @@ Camera
     refer to the canonical image.
 ``timestamp``
     ``source`` (``auto``, ``header``, ``filename``, ``mtime``), ``keywords``, ``filename_format`` (strptime),
-    ``timezone`` for timestamps without one, ``offset`` in seconds.
+    ``timezone`` for timestamps without one, ``offset`` in seconds. A ``NewBitmapEvent`` with an ``obs_time``
+    (UTC) takes precedence over all of these except ``offset``.
 ``saturation`` / ``bit_depth``
     Saturation level in ADU; guessed from the data if not given (left-shifted 12/14-bit data is recognised).
 ``dark``, ``hot_pixels``, ``mask``

@@ -21,10 +21,9 @@ def build(config: dict[str, Any]) -> Application:
 
 def test_example_config(tmp_path: Path) -> None:
     config = yaml.safe_load((ROOT / "example.yaml").read_text())
-    config["watch"]["path"] = str(tmp_path)
     app = build(config)
     assert isinstance(app._measurement_log.strategy, MemoryLog)
-    assert app._watcher is not None
+    assert app._image_sender == "allskycam"
 
 
 def test_config_errors_are_clear(tmp_path: Path) -> None:
@@ -32,7 +31,6 @@ def test_config_errors_are_clear(tmp_path: Path) -> None:
     from pydantic import ValidationError
 
     config = yaml.safe_load((ROOT / "example.yaml").read_text())
-    config["watch"]["path"] = str(tmp_path)
     config["measurement_log"]["logger"] = {"type": "memory"}
 
     def broken(**changes: Any) -> dict[str, Any]:
@@ -51,7 +49,8 @@ def test_config_errors_are_clear(tmp_path: Path) -> None:
         "measurement_log.logger.measurement": "",
         "pipelines": {"dusk": {}},
         "camera.bayer": "RGBW",
-        "watch.after": "shred",
+        "image_sender": "",
+        "watch": {"path": str(tmp_path)},  # removed in 2.0, use an ImageWatcherCamera
     }
     for path, value in cases.items():
         c = broken(**{path: value})
@@ -59,6 +58,11 @@ def test_config_errors_are_clear(tmp_path: Path) -> None:
         location = c.pop("location")
         with pytest.raises((ValidationError, ValueError)):
             Application(**c, location=location)
+
+    c = broken(watch={"path": str(tmp_path)})
+    c.pop("class")
+    with pytest.raises(ValueError, match="ImageWatcherCamera"):
+        Application(**c)
 
 
 def test_numbers_yaml_reads_as_strings() -> None:

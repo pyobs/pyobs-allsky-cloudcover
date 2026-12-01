@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -342,15 +342,6 @@ wheels = [
 ]
 
 [[package]]
-name = "asyncinotify"
-version = "4.4.4"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/23/90/f04f0a0c2001e43b3b5199ef6c63c117e43e80cdbaab3037b24c57feeef5/asyncinotify-4.4.4.tar.gz", hash = "sha256:a8afc92bec6666807ca50524156fca22655325cba6e2b51d842b8ec0d399c708", size = 20868, upload-time = "2026-04-13T20:32:27.416Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/41/31/0ac34c340f517a06cf944c2b4a518c53addf5663df7c704ee711b5e5c662/asyncinotify-4.4.4-py3-none-any.whl", hash = "sha256:9f4236249d78af4451eb689d0c1ed1f52ab5d44a22c7dd699f3dd34f2c3e01f4", size = 20225, upload-time = "2026-04-13T20:32:26.184Z" },
-]
-
-[[package]]
 name = "attrs"
 version = "26.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -663,7 +654,7 @@ resolution-markers = [
     "python_full_version < '3.11.5'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/58/01/1253e6698a07380cd31a736d248a3f2a50a7c88779a1813da27503cadc2a/contourpy-1.3.3.tar.gz", hash = "sha256:083e12155b210502d0bca491432bb04d56dc3432f95a979b429f2848c3dbe880", size = 13466174, upload-time = "2025-07-26T12:03:12.549Z" }
 wheels = [
@@ -750,7 +741,7 @@ resolution-markers = [
     "python_full_version >= '3.12' and python_full_version < '3.14'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/83/5a/a55177dd22553a277388e8a1b3220e92de91bacb28356cdc73caa240121d/contourpy-1.4.0.tar.gz", hash = "sha256:20156f5a1ac4f8ce02656e39a61e82164a3d359796dc8026f75b062783d500e1", size = 13323726, upload-time = "2026-09-11T19:05:05.808Z" }
 wheels = [
@@ -1230,7 +1221,7 @@ name = "importlib-metadata"
 version = "10.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "zipp", marker = "python_full_version < '3.12'" },
+    { name = "zipp" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/98/f6/4eda8458eb00ec03e715c376c6b23b3def69687924c68d36d1c4003d3bc4/importlib_metadata-10.1.0.tar.gz", hash = "sha256:82b04047fa09792c1a8cfeddfe08bec79e4b13c29c8469b0d3949860f61017e8", size = 67761, upload-time = "2026-10-24T00:01:44.856Z" }
 wheels = [
@@ -2740,7 +2731,6 @@ source = { editable = "." }
 dependencies = [
     { name = "astroplan" },
     { name = "astropy" },
-    { name = "asyncinotify", marker = "sys_platform == 'linux'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "opencv-python-headless" },
@@ -2781,14 +2771,13 @@ requires-dist = [
     { name = "astroplan", specifier = ">=0.10.1,<0.11" },
     { name = "astropy", specifier = ">=7.0.1,<9" },
     { name = "astroquery", marker = "extra == 'catalog'", specifier = ">=0.4.10" },
-    { name = "asyncinotify", marker = "sys_platform == 'linux'", specifier = ">=4.2.1,<5" },
     { name = "influxdb-client", marker = "extra == 'influx'", specifier = ">=1.49.0" },
     { name = "matplotlib", marker = "extra == 'plots'", specifier = ">=3.9" },
     { name = "numpy", specifier = ">=2.2.5,<3" },
     { name = "opencv-python-headless", specifier = ">=4.10.0.84" },
     { name = "pillow", specifier = ">=11.3.0" },
     { name = "pydantic", specifier = ">=2.12.5" },
-    { name = "pyobs-core", specifier = ">=2.33,<3" },
+    { name = "pyobs-core", specifier = ">=2.34,<3" },
     { name = "scipy", specifier = ">=1.15.2,<2" },
 ]
 provides-extras = ["influx", "catalog", "plots"]
@@ -2807,7 +2796,7 @@ integration = [{ name = "testcontainers", extras = ["influxdb"], specifier = ">=
 
 [[package]]
 name = "pyobs-core"
-version = "2.33.0"
+version = "2.34.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -2827,9 +2816,9 @@ dependencies = [
     { name = "slixmpp" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a7/6e/b6ee3efbe213d8b105a22d59bc8af1fbf638eed2320e395099d0ebd80775/pyobs_core-2.33.0.tar.gz", hash = "sha256:0972b8fe0fa4bf65d24a3c6b17367e40e7ff1707e097e330b160a3676e634f98", size = 496874, upload-time = "2026-11-30T16:32:08.921Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/70/4a/d5d319383884178802279d9122d3ee912675a589b65ab38e708f162d94e7/pyobs_core-2.34.0.tar.gz", hash = "sha256:871f08057bbdbd024514484464e02104b4852536f58a3e2c2499d3b7e67edd85", size = 500962, upload-time = "2026-12-01T13:27:31.499Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9e/c0/014f57b0e5dd16bc226ea7ceaa6067f1b346f8c38d907a8ed8680d779ddb/pyobs_core-2.33.0-py3-none-any.whl", hash = "sha256:ed6c9965bbfcb63b9a78296955660d5b47c499ca75feed85e22771127d2ca078", size = 745484, upload-time = "2026-11-30T16:32:07.579Z" },
+    { url = "https://files.pythonhosted.org/packages/03/96/d9e150bafa891d7f16d107b606b491844889dc1017d8e5e84bc306f259f9/pyobs_core-2.34.0-py3-none-any.whl", hash = "sha256:9487f1989d39e2f1773adfd7544f51b00f1128b4bbafa1201e6f8766a61fb61c", size = 750497, upload-time = "2026-12-01T13:27:29.787Z" },
 ]
 
 [[package]]
@@ -3087,7 +3076,7 @@ resolution-markers = [
     "python_full_version < '3.11.5'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7a/97/5a3609c4f8d58b039179648e62dd220f89864f56f7357f5d4f45c29eb2cc/scipy-1.17.1.tar.gz", hash = "sha256:95d8e012d8cb8816c226aef832200b1d45109ed4464303e997c5b13122b297c0", size = 30573822, upload-time = "2026-02-23T00:26:24.851Z" }
 wheels = [
@@ -3163,7 +3152,7 @@ resolution-markers = [
     "python_full_version >= '3.12' and python_full_version < '3.14'",
 ]
 dependencies = [
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7e/74/66de6258867beb2ef08f35f9f2ac017a52cacd5081714d239ff1a442d458/scipy-1.18.1.tar.gz", hash = "sha256:52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307", size = 30781235, upload-time = "2026-08-21T23:28:50.599Z" }
 wheels = [

@@ -1,16 +1,19 @@
 class: pyobs_cloudcover.application.Application
 
-# Where images come from: a directory the capture software writes into (recommended) ...
-watch:
-  path: /var/lib/allsky/images
-  # glob for the image files (FITS recommended; PNG/TIFF/JPEG work, but 8-bit/JPEG images lose faint stars)
-  pattern: "*.fits"
-  # what to do with an image once analysed: keep, delete or move (to 'archive')
-  after: keep
-  archive: ""
+# Where images come from: a pyobs camera module (its name), usually an ImageWatcherCamera publishing the files the
+# capture software writes into a spool directory (see examples/*.camera.yaml). FITS arrives as NewImageEvent,
+# JPEG/PNG/TIFF as NewBitmapEvent; a bitmap event's obs_time takes precedence over camera.timestamp.
+# FITS is recommended: 8-bit and JPEG images lose the faint stars the night pipeline needs.
+image_sender: allskycam
 
-# ... and/or NewImageEvents from a pyobs camera module (name of that module)
-# image_sender: allskycam
+# The VFS root the camera module copies images to, and a pyobs comm (e.g. XMPP) that reaches it.
+# vfs:
+#   class: pyobs.vfs.VirtualFileSystem
+#   roots:
+#     images:
+#       class: pyobs.vfs.LocalFile
+#       root: /var/cache/allsky
+# comm: ...
 
 # Module state ERROR (shown in pyobs-gui/web-admin) after this many failed frames in a row, and, if set, when
 # no new image arrived for stale_after seconds (leave it off if the camera is stopped during the day)

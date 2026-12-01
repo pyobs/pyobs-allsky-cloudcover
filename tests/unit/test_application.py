@@ -1,14 +1,18 @@
 import asyncio
 import datetime
+import io
 import time
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pytest
 from astropy.io import fits
+from PIL import Image as PILImage
+from pyobs.events import NewBitmapEvent, NewImageEvent
 from pyobs.images import Image
 from pyobs.utils.exceptions import InvalidArgumentError
+from pyobs.utils.time import Time
 
 from pyobs_cloudcover.application import Application
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
@@ -284,3 +288,63 @@ def test_invalid_state_config(kwargs: dict[str, float]) -> None:
             location=LOCATION,
             **kwargs,
         )
+
+
+# ── NewBitmapEvent ───────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_bitmap_event_is_queued_with_obs_time() -> None:
+    app = make_app()
+    event = NewBitmapEvent("/cache/frame.jpg", obs_time=Time("2026-03-20T22:00:00", scale="utc"))
+
+    assert await app.process_new_image(event, "camera")
+    assert app._latest == ("/cache/frame.jpg", "bitmap", datetime.datetime(2026, 3, 20, 22, tzinfo=datetime.UTC))
+    assert app._latest[2] is not None and app._latest[2].tzinfo is not None
+
+    assert await app.process_new_image(NewBitmapEvent("/cache/next.jpg"), "camera")
+    assert app._latest == ("/cache/next.jpg", "bitmap", None)
+    assert app._status.skipped == 1
+
+
+@pytest.mark.asyncio
+async def test_bitmap_and_image_events_from_other_modules_are_ignored() -> None:
+    app = make_app()
+    assert not await app.process_new_image(NewBitmapEvent("/cache/frame.jpg"), "other")
+    assert not await app.process_new_image(NewImageEvent("/cache/frame.fits"), "other")
+    assert app._latest is None and app._status.received == 0
+
+
+@pytest.mark.asyncio
+async def test_load_bitmap_decodes_bytes_and_sets_obs_time() -> None:
+    data = (np.arange(16 * 16).reshape(16, 16) % 256).astype(np.uint8)
+    buf = io.BytesIO()
+    PILImage.fromarray(data).save(buf, format="PNG")
+    fd = MagicMock(read=AsyncMock(return_value=buf.getvalue()))
+    ctx = MagicMock(__aenter__=AsyncMock(return_value=fd), __aexit__=AsyncMock(return_value=False))
+
+    app = make_app()
+    app._vfs = MagicMock()
+    app._vfs.open_file = MagicMock(return_value=ctx)
+    app._vfs.read_image = AsyncMock()
+    obs_time = datetime.datetime(2026, 3, 20, 22, tzinfo=datetime.UTC)
+
+    raw = await app._load("/cache/frame.png", "bitmap", obs_time)
+
+    app._vfs.open_file.assert_called_once_with("/cache/frame.png", "rb")
+    app._vfs.read_image.assert_not_called()
+    np.testing.assert_array_equal(raw.data, data)
+    assert raw.path == "/cache/frame.png"
+    assert raw.obs_time == obs_time
+
+
+@pytest.mark.asyncio
+async def test_load_fits_has_no_obs_time_from_event() -> None:
+    app = make_app()
+    app._vfs = AsyncMock()
+    app._vfs.read_image = AsyncMock(return_value=fake_image(0))
+
+    raw = await app._load("/cache/frame.fits")
+
+    assert raw.obs_time is None
+    assert raw.path == "/cache/frame.fits"

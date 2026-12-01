@@ -2,7 +2,8 @@
 #   sudo cp deploy/pyobs-cloudcover.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now pyobs-cloudcover
 # Assumes the package is installed in /opt/pyobs-cloudcover (uv venv + uv pip install), the config is
-# /etc/pyobs/cloudcover.yaml and the service runs as user 'pyobs' with read access to the watched directory.
+# /etc/pyobs/cloudcover.yaml and the service runs as user 'pyobs' with read access to the VFS root the camera module
+# (an ImageWatcherCamera, see examples/*.camera.yaml) copies images to.
 [Unit]
 Description=pyobs all-sky cloud cover
 After=network-online.target

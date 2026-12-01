@@ -3,21 +3,20 @@ import concurrent.futures
 import datetime
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from astropy.io import fits
-from pyobs.events import Event, NewImageEvent
+from pyobs.events import Event, NewBitmapEvent, NewImageEvent
 from pyobs.interfaces import CloudCoverState, ICloudCover
 from pyobs.modules import Module
 from pyobs.utils.enums import ModuleState
 from pyobs.utils.exceptions import InvalidArgumentError
 
 from pyobs_cloudcover.camera.profile import CameraProfile, Frame
-from pyobs_cloudcover.camera.reader import RawImage, from_fits_hdu, read_image
+from pyobs_cloudcover.camera.reader import RawImage, decode_image, from_fits_hdu
 from pyobs_cloudcover.cloud_cover import build_state, fraction, state_fields
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
 from pyobs_cloudcover.config import MeasurementLogConfig, PipelinesConfig
-from pyobs_cloudcover.ingest.watcher import DirectoryWatcher
 from pyobs_cloudcover.measurement_log.logger_strategies.measurment_log_factory import MeasurementLogFactory
 from pyobs_cloudcover.measurement_log.measurment_logger import MeasurementLogger
 from pyobs_cloudcover.overlay import OverlayConfig, build_product
@@ -26,12 +25,16 @@ from pyobs_cloudcover.status import ModuleStatus
 
 log = logging.getLogger(__name__)
 
+ImageKind = Literal["fits", "bitmap"]
+
 
 class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself mixes IModule and IConfig capabilities
     """Estimates cloud cover from all-sky images.
 
-    Images come from a directory the capture software writes into (``watch``) and/or as ``NewImageEvent``
-    from a pyobs camera module (``image_sender``). ``camera`` describes the camera (see ``CameraConfig``).
+    Images come from a pyobs camera module (``image_sender``), e.g. an ``ImageWatcherCamera`` watching the
+    directory the capture software writes into: FITS files as ``NewImageEvent``, JPEG/PNG/TIFF as
+    ``NewBitmapEvent``. A bitmap event's ``obs_time`` takes precedence over ``camera.timestamp`` (its ``offset``
+    still applies). ``camera`` describes the camera (see ``CameraConfig``).
     """
 
     def __init__(
@@ -39,8 +42,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         pipelines: dict[str, dict[str, Any]],
         measurement_log: dict[str, Any] | None = None,
         camera: dict[str, Any] | None = None,
-        watch: dict[str, Any] | None = None,
-        image_sender: str | None = None,
+        image_sender: str = "",
         error_after_failures: int = 3,
         stale_after: float | None = None,
         zenith_radius: float = 20.0,
@@ -51,6 +53,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
     ) -> None:
         """
         Args:
+            image_sender: Name of the module whose ``NewImageEvent`` and ``NewBitmapEvent`` are analysed.
             error_after_failures: Set the module state to ERROR after this many frames in a row failed.
             stale_after: Set the module state to ERROR if no new image arrived for this many seconds. Off if not
                 set, since some setups stop the camera during the day. Also the age after which ``get_cloud_cover``
@@ -62,10 +65,15 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
                 per result and announce it with a ``NewImageEvent``. Off if not set.
         """
 
+        if "watch" in kwargs:
+            raise ValueError(
+                "'watch' was removed: run an ImageWatcherCamera on the directory and set 'image_sender' to it "
+                "(see examples/*.camera.yaml)."
+            )
         super().__init__(*args, **kwargs)
 
-        if watch is None and image_sender is None:
-            raise ValueError("Configure an image source: 'watch' (a directory) and/or 'image_sender' (a camera).")
+        if not image_sender:
+            raise ValueError("Configure an image source: 'image_sender' (a camera module, e.g. ImageWatcherCamera).")
         if error_after_failures < 1:
             raise ValueError("error_after_failures must be at least 1.")
         if stale_after is not None and stale_after <= 0:
@@ -92,14 +100,12 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         self._pipeline_controller = PipelineController.from_config(pipeline_config, self.observer, self._camera)
         # the pipelines keep state between frames, so they run one at a time, off the event loop
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="cloudcover")
-        self._latest: tuple[str, bool] | None = None
+        # newest image not analysed yet: filename, kind, observation time from the event
+        self._latest: tuple[str, ImageKind, datetime.datetime | None] | None = None
         self._new_image = asyncio.Event()
 
         self._status = ModuleStatus()
 
-        self._watcher = DirectoryWatcher(watch, self._submit_file) if watch is not None else None
-        if self._watcher is not None:
-            self.add_background_task(self._watcher.run)
         self.add_background_task(self._process_images)
         self.add_background_task(self._measurement_log.run)
         self.add_background_task(self._watch_health)
@@ -109,10 +115,8 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         # Module.startup() complains about a stateful interface without published state
         await self.comm.set_state(ICloudCover, CloudCoverState())
 
-        if self._image_sender is not None:
-            await self.comm.register_event(NewImageEvent, self.process_new_image)
-        if self._overlay is not None:
-            await self.comm.register_event(NewImageEvent)
+        await self.comm.register_event(NewImageEvent, self.process_new_image)
+        await self.comm.register_event(NewBitmapEvent, self.process_new_image)
 
     async def close(self) -> None:
         await super().close()
@@ -137,33 +141,38 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             log.exception("Publishing the cloud cover state failed.")
 
     async def process_new_image(self, event: Event, sender: str) -> bool:
-        if not isinstance(event, NewImageEvent):
-            return False
-
         if sender != self._image_sender:
             return False
 
-        self.submit_image(event.filename)
+        if isinstance(event, NewImageEvent):
+            self.submit_image(event.filename)
+        elif isinstance(event, NewBitmapEvent):
+            obs_time = event.obs_time
+            self.submit_image(
+                event.filename, "bitmap", obs_time.to_datetime(timezone=datetime.UTC) if obs_time else None
+            )
+        else:
+            return False
         return True
 
-    def _submit_file(self, path: str) -> None:
-        self.submit_image(path, local=True)
+    def submit_image(
+        self, filename: str, kind: ImageKind = "fits", obs_time: datetime.datetime | None = None
+    ) -> None:
+        """Queue an image (a pyobs VFS path) for analysis. Only the newest image is kept: if analysis falls
+        behind, older images that haven't been started yet are skipped.
 
-    def submit_image(self, filename: str, local: bool = False) -> None:
-        """Queue an image (a pyobs VFS path, or a local file if ``local``) for analysis. Only the newest image is
-        kept: if analysis falls behind, older images that haven't been started yet are skipped."""
+        Args:
+            filename: VFS path of the image.
+            kind: "fits" (read with ``vfs.read_image``) or "bitmap" (JPEG/PNG/TIFF, decoded here).
+            obs_time: Observation time (aware), if the sender knows it. Overrides ``camera.timestamp``.
+        """
         self._status.received += 1
         self._status.last_received_at = datetime.datetime.now(datetime.UTC)
         if self._latest is not None:
             log.info("Skipping %s, a newer image arrived before it was analysed.", self._latest[0])
             self._status.skipped += 1
-            self._finished(*self._latest)
-        self._latest = (filename, local)
+        self._latest = (filename, kind, obs_time)
         self._new_image.set()
-
-    def _finished(self, filename: str, local: bool) -> None:
-        if local and self._watcher is not None:
-            self._watcher.done(filename)
 
     async def _process_images(self) -> None:
         while True:
@@ -171,10 +180,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             self._new_image.clear()
             latest, self._latest = self._latest, None
             if latest is not None:
-                try:
-                    await self.analyse(*latest)
-                finally:
-                    self._finished(*latest)
+                await self.analyse(*latest)
                 await self._update_state()
 
     async def _watch_health(self) -> None:
@@ -198,19 +204,29 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             await self.set_state(ModuleState.READY, "")
         self._health_error = error
 
-    async def _load(self, filename: str, local: bool) -> RawImage:
-        if local:
-            return await asyncio.to_thread(read_image, filename)
-        image = await self.vfs.read_image(filename)
-        raw = from_fits_hdu(image.data, image.header)
-        raw.path = filename
+    async def _load(
+        self, filename: str, kind: ImageKind = "fits", obs_time: datetime.datetime | None = None
+    ) -> RawImage:
+        if kind == "bitmap":
+            async with self.vfs.open_file(filename, "rb") as f:
+                data = await f.read()
+            if isinstance(data, str):
+                raise ValueError(f"{filename} was read as text, not bytes.")
+            raw = await asyncio.to_thread(decode_image, data, filename)
+        else:
+            image = await self.vfs.read_image(filename)
+            raw = from_fits_hdu(image.data, image.header)
+            raw.path = filename
+        raw.obs_time = obs_time
         return raw
 
-    async def analyse(self, filename: str, local: bool = False) -> bool:
-        """Analyse one image; errors are logged, never raised."""
+    async def analyse(
+        self, filename: str, kind: ImageKind = "fits", obs_time: datetime.datetime | None = None
+    ) -> bool:
+        """Analyse one image; errors are logged, never raised. See :meth:`submit_image` for the arguments."""
         try:
             log.info("Analysing %s.", filename)
-            raw = await self._load(filename, local)
+            raw = await self._load(filename, kind, obs_time)
             loop = asyncio.get_running_loop()
             frame, result = await loop.run_in_executor(self._executor, self._run_pipeline, raw)
         except Exception as e:

@@ -1,7 +1,6 @@
 """Validation of the module config (pydantic), so mistakes surface at startup with a clear message.
 
-The camera and watch sections are validated by ``CameraConfig`` and ``WatchConfig``; pipeline options by the
-pipelines' own option classes.
+The camera section is validated by ``CameraConfig``; pipeline options by the pipelines' own option classes.
 """
 
 from __future__ import annotations

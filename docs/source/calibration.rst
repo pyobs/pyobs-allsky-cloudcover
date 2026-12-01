@@ -12,7 +12,7 @@ Start a config with the site and how your capture software writes images (see ``
 configs)::
 
     location: {latitude: -32.38, longitude: 20.81, elevation: 1760}
-    watch: {path: /var/lib/allsky/images, pattern: "image-*.fits"}
+    image_sender: allskycam    # an ImageWatcherCamera publishing the images, see examples/*.camera.yaml
     camera:
       bayer: auto          # or the pattern of the stored array (RGGB, ...) if the header has none; none = mono
       bit_depth: 12        # if the data aren't left-aligned in 16 bit (Raspberry Pi), else leave out
