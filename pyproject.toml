@@ -8,7 +8,7 @@ authors = [
 readme = "Readme.md"
 requires-python = ">=3.11"
 dependencies = [
-    "pyobs-core>=2.34,<3",
+    "pyobs-core>=2.35,<3",
     "numpy>=2.2.5,<3",
     "scipy>=1.15.2,<2",
     "astropy>=7.0.1,<9",

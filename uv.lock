@@ -2777,7 +2777,7 @@ requires-dist = [
     { name = "opencv-python-headless", specifier = ">=4.10.0.84" },
     { name = "pillow", specifier = ">=11.3.0" },
     { name = "pydantic", specifier = ">=2.12.5" },
-    { name = "pyobs-core", specifier = ">=2.34,<3" },
+    { name = "pyobs-core", specifier = ">=2.35,<3" },
     { name = "scipy", specifier = ">=1.15.2,<2" },
 ]
 provides-extras = ["influx", "catalog", "plots"]
@@ -2796,7 +2796,7 @@ integration = [{ name = "testcontainers", extras = ["influxdb"], specifier = ">=
 
 [[package]]
 name = "pyobs-core"
-version = "2.34.0"
+version = "2.35.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -2816,9 +2816,9 @@ dependencies = [
     { name = "slixmpp" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/70/4a/d5d319383884178802279d9122d3ee912675a589b65ab38e708f162d94e7/pyobs_core-2.34.0.tar.gz", hash = "sha256:871f08057bbdbd024514484464e02104b4852536f58a3e2c2499d3b7e67edd85", size = 500962, upload-time = "2026-12-01T13:27:31.499Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/29/4238065003aeb7b34556b017649af1183665332b48d2aebcc9f648d6c174/pyobs_core-2.35.0.tar.gz", hash = "sha256:eeb6650c6f8daef476f536d54bec7e99ec90f75d18dfd48e7134ecf1a04c4f46", size = 502303, upload-time = "2026-12-01T14:24:39.381Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/03/96/d9e150bafa891d7f16d107b606b491844889dc1017d8e5e84bc306f259f9/pyobs_core-2.34.0-py3-none-any.whl", hash = "sha256:9487f1989d39e2f1773adfd7544f51b00f1128b4bbafa1201e6f8766a61fb61c", size = 750497, upload-time = "2026-12-01T13:27:29.787Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/78/eada6a9be69f99e9019d982396897f7582da3e823ebf3d5262c5f4611455/pyobs_core-2.35.0-py3-none-any.whl", hash = "sha256:6a755cc767fb5ec583b484e3d4940328cc814e0e47afea158e8d92eebba28b03", size = 751774, upload-time = "2026-12-01T14:24:37.544Z" },
 ]
 
 [[package]]

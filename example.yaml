@@ -1,8 +1,8 @@
 class: pyobs_cloudcover.application.Application
 
 # Where images come from: a pyobs camera module (its name), usually an ImageWatcherCamera publishing the files the
-# capture software writes into a spool directory (see examples/*.camera.yaml). FITS arrives as NewImageEvent,
-# JPEG/PNG/TIFF as NewBitmapEvent; a bitmap event's obs_time takes precedence over camera.timestamp.
+# capture software writes (see examples/*.camera.yaml). FITS arrives as NewImageEvent, JPEG/PNG/TIFF as
+# NewBitmapEvent; a bitmap event's obs_time takes precedence over camera.timestamp.
 # FITS is recommended: 8-bit and JPEG images lose the faint stars the night pipeline needs.
 image_sender: allskycam
 

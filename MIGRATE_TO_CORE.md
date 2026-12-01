@@ -71,16 +71,17 @@ gone; `image_sender` is the only image source. A config with `watch:` is rejecte
   name (`bitmap_timestamp`). Cloudcover reads the bytes from the VFS and decodes them with
   `camera.reader.decode_image`. The event's `obs_time` takes precedence over `camera.timestamp`; `offset` still
   applies.
-- **Files are always deleted.** Documented in every example: the capture software has to write or export into
-  a spool directory, never its archive.
+- **Keep files.** Core 2.35.0 added `keep` to `ImageWatcher` (design: `pyobs-core/specs/design/imagewatcher-keep.md`).
+  The four examples that used `after: keep` watch the archive with `keep: true`; the SAAO example still deletes
+  from indi-allsky's export folder, as before.
 - **Hidden files.** The examples anchor `pattern` at a `/` (`*/raw_ccd1_*.jpg`), so dotfile temp names don't
   match.
 - **Empty directories.** indi-allsky writes into an hour directory it created earlier; core `ImageWatcher` got
   `remove_empty_dirs` (`false` in the SAAO example) so it doesn't remove that directory between frames.
 - **Settle check when polling.** Still only `wait_time`. Matters only for poll mode; the examples use inotify.
-- **Backlog.** Still open (option B): on start, every file in the spool is copied and announced, cloudcover
-  analyses only the newest. Cheap now that bitmaps aren't converted. A "newest only on start" option in core
-  needs its own design if it turns out to hurt.
+- **Backlog.** With `keep`, a restart only processes files newer than the last one handled, and the first start
+  skips the archive. Without `keep` (SAAO), every file left in the export folder is copied and announced on
+  start; cloudcover analyses only the newest.
 
 ## 3. Measurement log: move into core as publishers
 
