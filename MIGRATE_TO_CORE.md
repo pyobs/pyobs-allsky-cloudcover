@@ -62,7 +62,7 @@ with the publishers (3).
 
 ## 2. Image ingestion: `ImageWatcherCamera` instead of `DirectoryWatcher`
 
-**Done** (core 2.34.0, branch `remove-directory-watcher`). `DirectoryWatcher` and the `watch:` section are
+**Done** (core 2.34.0, cloudcover #21; `keep` in core 2.35.0, #22). `DirectoryWatcher` and the `watch:` section are
 gone; `image_sender` is the only image source. A config with `watch:` is rejected. Plan:
 `pyobs-core/specs/plans/2026-12-01-newbitmapevent.md`, design: `pyobs-core/specs/design/newbitmapevent.md`.
 
@@ -82,6 +82,10 @@ gone; `image_sender` is the only image source. A config with `watch:` is rejecte
 - **Backlog.** With `keep`, a restart only processes files newer than the last one handled, and the first start
   skips the archive. Without `keep` (SAAO), every file left in the export folder is copied and announced on
   start; cloudcover analyses only the newest.
+- **SAAO deployment.** Configs, user units and install steps for the ROTSE mast are in `deploy/saao/` (XMPP,
+  `HttpFileCache`, a separate venv for the core modules). Not installed yet: it needs someone with access to the
+  Pi, an XMPP server and two accounts. Until then the mast runs the old `watch:` version and can't take cloudcover
+  updates.
 
 ## 3. Measurement log: move into core as publishers
 
