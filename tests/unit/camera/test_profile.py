@@ -87,6 +87,43 @@ def test_timestamp_sources(tmp_path) -> None:  # type: ignore[no-untyped-def]
         CameraProfile({"timestamp": {"source": "header"}}).obs_time(raw)
 
 
+def test_event_obs_time_takes_precedence() -> None:
+    # the event's time is UTC already: no header, no file name, no configured zone; offset still applies
+    raw = RawImage(
+        data=np.zeros((4, 4)),
+        header={"DATE-OBS": "2026-01-01T02:00:00"},
+        path="/x/cam_20260101-000000.fits",
+        obs_time=datetime.datetime(2026, 3, 20, 22, 0, tzinfo=datetime.UTC),
+    )
+    profile = CameraProfile(
+        {
+            "timestamp": {
+                "source": "filename",
+                "filename_format": "cam_%Y%m%d-%H%M%S.fits",
+                "timezone": "Africa/Johannesburg",
+                "offset": 22.5,
+            }
+        }
+    )
+    assert profile.obs_time(raw) == datetime.datetime(2026, 3, 20, 22, 0, 22, 500000, tzinfo=datetime.UTC)
+
+
+def test_event_obs_time_in_other_zone_is_converted() -> None:
+    sast = datetime.timezone(datetime.timedelta(hours=2))
+    raw = RawImage(data=np.zeros((4, 4)), obs_time=datetime.datetime(2026, 3, 21, 0, 0, tzinfo=sast))
+    obs_time = CameraProfile({}).obs_time(raw)
+    assert obs_time == datetime.datetime(2026, 3, 20, 22, 0, tzinfo=datetime.UTC)
+    assert obs_time.tzinfo == datetime.UTC
+
+
+def test_filename_timestamp_with_zone_in_name() -> None:
+    raw = RawImage(data=np.zeros((4, 4)), path="/x/cam_20260101-020000+0200.fits")
+    profile = CameraProfile(
+        {"timestamp": {"source": "filename", "filename_format": "cam_%Y%m%d-%H%M%S%z.fits", "timezone": "UTC"}}
+    )
+    assert profile.obs_time(raw) == datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
+
+
 def test_saturation_guess() -> None:
     profile = CameraProfile()
     assert profile.saturation(RawImage(np.array([[1, 4001]], dtype=np.uint16))) == 4095

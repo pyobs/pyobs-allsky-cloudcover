@@ -1,8 +1,7 @@
 # pyobs-allsky-cloudcover as a container.
 #   docker build -f deploy/Dockerfile -t pyobs-cloudcover .
-#   docker run -v /etc/pyobs/cloudcover.yaml:/config.yaml:ro -v /var/lib/allsky/images:/images \
-#              -p 8080:8080 pyobs-cloudcover
-# In the config, set watch.path: /images and server.url: 0.0.0.0.
+#   docker run -v /etc/pyobs/cloudcover.yaml:/config.yaml:ro -v /var/cache/allsky:/images pyobs-cloudcover
+# In the config, point the VFS root the camera module copies images to at /images.
 FROM python:3.13-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /bin/uv

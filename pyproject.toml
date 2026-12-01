@@ -8,7 +8,7 @@ authors = [
 readme = "Readme.md"
 requires-python = ">=3.11"
 dependencies = [
-    "pyobs-core>=2.33,<3",
+    "pyobs-core>=2.34,<3",
     "numpy>=2.2.5,<3",
     "scipy>=1.15.2,<2",
     "astropy>=7.0.1,<9",
@@ -16,7 +16,6 @@ dependencies = [
     "opencv-python-headless>=4.10.0.84",
     "pydantic>=2.12.5",
     "pillow>=11.3.0",
-    "asyncinotify>=4.2.1,<5 ; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]

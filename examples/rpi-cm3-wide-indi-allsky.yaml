@@ -1,24 +1,29 @@
 # Raspberry Pi Camera Module 3 Wide (IMX708, ~102 x 67 deg, not a fisheye) looking roughly at the zenith,
 # captured by indi-allsky (libcamera, JPEG). indi-allsky does the imaging; this module only analyses its
 # "Export RAW" copies: the frame before stretching and labels (IMAGE_EXPORT_RAW: jpg), night only when
-# DAYTIME_CAPTURE_SAVE is off. Each export is deleted once analysed, so the folder doesn't grow.
+# DAYTIME_CAPTURE_SAVE is off. The ImageWatcherCamera in rpi-cm3-wide-indi-allsky.camera.yaml moves each export
+# to /images/ and announces it with a NewBitmapEvent, so the export folder doesn't grow.
 #
 # This is the ROTSE weather mast at SAAO (Cape Town), set up 2026-11-13. World model from
 #   pyobs-cloudcover calibrate config.yaml --pointed --min-sigma 1 <3 clear night frames, hours apart>
 # Small later moves of the camera (it was moved by ~0.5 deg on 2026-11-11) are followed by `align`.
 class: pyobs_cloudcover.application.Application
 
-watch:
-  # indi-allsky writes export/ccd_<uuid>/<YYYYMMDD>/night/<DD_HH>/raw_ccd1_<YYYYMMDD_HHMMSS>.jpg
-  path: /var/www/html/allsky/images/export
-  pattern: raw_ccd1_*.jpg
-  recursive: true
-  poll_interval: 10
-  after: delete
+# Images come from the ImageWatcherCamera "allskycam" (see above), copied to /images/. Both modules need a pyobs
+# comm (e.g. XMPP) that reaches the other one; add yours here.
+image_sender: allskycam
+vfs:
+  class: pyobs.vfs.VirtualFileSystem
+  roots:
+    images:
+      class: pyobs.vfs.LocalFile
+      root: /var/cache/allsky
 
 camera:
   # JPEG: already debayered RGB
   bayer: none
+  # the NewBitmapEvent's obs_time (from the file name, see the camera config) takes precedence; this is the
+  # fallback if that's missing. offset applies to both.
   timestamp:
     source: filename
     # local time of the exposure start

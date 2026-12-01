@@ -1,0 +1,30 @@
+# Publishes indi-allsky's "Export RAW" JPEGs for pyobs-allsky-cloudcover (rpi-cm3-wide-indi-allsky.yaml), which
+# listens to the module name "allskycam". Every export is copied to /images/ and then deleted from the export
+# folder. /images/ grows, so expire old files there (e.g. systemd-tmpfiles). Add a pyobs comm (e.g. XMPP) as user
+# "allskycam", that's the module name.
+class: pyobs.modules.image.ImageWatcherCamera
+# indi-allsky writes export/ccd_<uuid>/<YYYYMMDD>/night/<DD_HH>/raw_ccd1_<YYYYMMDD_HHMMSS>.jpg
+watchpath: /export/
+destinations:
+  - /images/
+# checked against the full path; anchored at a / so hidden temp files don't match
+pattern: "*/raw_ccd1_*.jpg"
+# inotify only reports files once they're closed or renamed
+wait_time: 1
+# JPEGs are announced with a NewBitmapEvent; its obs_time is the exposure start in the file name (local time)
+bitmap_timestamp:
+  source: filename
+  filename_format: raw_ccd1_%Y%m%d_%H%M%S.jpg
+  timezone: Africa/Johannesburg
+bitmap_image_type: object
+# indi-allsky creates the hour directory once and keeps writing into it; don't remove it when it's empty
+remove_empty_dirs: false
+vfs:
+  class: pyobs.vfs.VirtualFileSystem
+  roots:
+    export:
+      class: pyobs.vfs.LocalFile
+      root: /var/www/html/allsky/images/export
+    images:
+      class: pyobs.vfs.LocalFile
+      root: /var/cache/allsky

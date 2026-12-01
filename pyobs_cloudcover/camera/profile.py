@@ -12,11 +12,12 @@ import numpy as np
 import numpy.typing as npt
 from astropy.io import fits
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pyobs.utils.fits import time_from_header
+from pyobs.utils.time import time_from_filename
 
 from pyobs_cloudcover.camera import bayer as bayer_utils
 from pyobs_cloudcover.camera.orientation import Orientation
 from pyobs_cloudcover.camera.reader import RawImage
-from pyobs_cloudcover.obs_time import parse_time, time_from_header
 
 log = logging.getLogger(__name__)
 
@@ -156,6 +157,10 @@ class CameraProfile:
 
     def obs_time(self, raw: RawImage) -> datetime.datetime:
         cfg = self.config.timestamp
+        # from the event, already UTC: neither header, file name nor the configured zone apply
+        if raw.obs_time is not None:
+            return raw.obs_time.astimezone(datetime.UTC) + datetime.timedelta(seconds=cfg.offset)
+
         name = Path(raw.path).name
         time: datetime.datetime | None = None
         if cfg.source in ("auto", "header"):
@@ -164,12 +169,10 @@ class CameraProfile:
                 raise ValueError(f"No timestamp ({', '.join(cfg.keywords)}) in the header of {name or 'image'}")
         if time is None and cfg.source in ("auto", "filename") and cfg.filename_format:
             try:
-                naive = datetime.datetime.strptime(name, cfg.filename_format)
+                time = time_from_filename(name, cfg.filename_format, cfg.timezone)
             except ValueError:
                 if cfg.source == "filename":
                     raise ValueError(f"File name {name} doesn't match {cfg.filename_format}") from None
-            else:
-                time = parse_time(naive.isoformat(), cfg.timezone)
         if time is None:
             if raw.mtime is None:
                 raise ValueError(f"No timestamp for {name or 'image'}")

@@ -202,8 +202,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
     from pyobs_cloudcover.calibration.replay import plot, replay, suggest_thresholds, suggest_zero_point, write_csv
 
     config = load_config(args.config)
-    pattern = args.pattern or (config.get("watch") or {}).get("pattern", "*.fits")
-    files = expand(args.images, pattern)
+    files = expand(args.images, args.pattern)
 
     def progress(r: Any) -> None:
         if r.error:
@@ -307,7 +306,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("replay", help="analyse stored images, write a CSV/plot, suggest thresholds")
     s.add_argument("config")
     s.add_argument("images", nargs="+", help="images or directories")
-    s.add_argument("--pattern", default="", help="glob in directories (default: the config's watch pattern)")
+    s.add_argument("--pattern", default="*.fits", help="glob in directories")
     s.add_argument("--csv", default="")
     s.add_argument("--plot", default="", help="PNG with time series and histograms (needs matplotlib)")
     s.set_defaults(func=cmd_replay)
