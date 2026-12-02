@@ -1,22 +1,27 @@
-from __future__ import annotations
+from typing import Any
 
-from typing import Dict, Any, cast
+from pydantic import BaseModel, ConfigDict, Field
 
 from pyobs_cloudcover.pipeline.night.cloud_map_generator.cloud_map_generator_options import CloudMapGeneratorOptions
+from pyobs_cloudcover.pipeline.option_types import LooseInt
 
 
-class DayPipelineOptions:
-    def __init__(self, model_options: Dict[str, Any], mask_filepath: str, sun_apparent_size: float, cloud_map: CloudMapGeneratorOptions) -> None:
-        self.model_options = model_options
-        self.cloud_map = cloud_map
-        self.mask_filepath = mask_filepath
-        self.sun_apparent_size = sun_apparent_size
+def _default_cloud_map() -> CloudMapGeneratorOptions:
+    # blue/red + blue/green below which a pixel is cloudy; camera specific (this suits the simulated presets)
+    return CloudMapGeneratorOptions(threshold=1.85)
 
-    @classmethod
-    def from_dict(cls, options: Dict[str, Dict[str, Any]]) -> DayPipelineOptions:
-        model_options = options.get("world_model", {})
-        mask_filepath = cast(str, options.get('mask_filepath'))
-        sun_apparent_size = float(cast(float, options.get('sun_apparent_size')))
-        cloud_map = CloudMapGeneratorOptions.from_dict(cast(Dict[str, Any], options.get('cloud_map')))
 
-        return DayPipelineOptions(model_options, mask_filepath, sun_apparent_size, cloud_map)
+class DayPipelineOptions(BaseModel):
+    """Options of the day pipeline.
+
+    The world model and mask come from the camera profile (unless ``world_model`` is set here); ``bin_size`` sets the
+    binning of the colour-ratio map.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    world_model: dict[str, Any] | None = None
+    bin_size: LooseInt = 2
+    cloud_map: CloudMapGeneratorOptions = Field(default_factory=_default_cloud_map)
+    # radius (deg) masked around the sun: its glare, not just its disc
+    sun_apparent_size: float = 12.0

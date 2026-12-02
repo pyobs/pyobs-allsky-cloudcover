@@ -1,0 +1,17 @@
+# systemd *user* unit for 'pi' (loginctl enable-linger pi), see README.md:
+#   cp deploy/saao/pyobs-filecache.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now pyobs-filecache
+# Runs from the separate venv ~/pyobs-camera (core 2.35.0 + pandas + asyncinotify), config ~/cloudcover/filecache.yaml.
+[Unit]
+Description=pyobs file cache (HTTP)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/cloudcover
+ExecStart=%h/pyobs-camera/bin/pyobs --log-file %h/cloudcover/filecache.log %h/cloudcover/filecache.yaml
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

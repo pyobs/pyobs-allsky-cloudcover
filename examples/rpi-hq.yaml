@@ -1,0 +1,57 @@
+# Raspberry Pi HQ camera (IMX477, 2x2 binned raw), 1.55 mm fisheye; Pi all-sky scripts write no Bayer keyword.
+# The camera of the simulator preset 'rpi-hq' (pyobs-cloudcover-sim --preset rpi-hq); thresholds tuned
+# on simulated nights/days with benchmarks/accuracy.py --tune.
+class: pyobs_cloudcover.application.Application
+# Images come from the ImageWatcherCamera in rpi-hq.camera.yaml (module name "allskycam"), copied to /images/.
+# Both modules need a pyobs comm (e.g. XMPP) that reaches the other one; add yours here.
+image_sender: allskycam
+vfs:
+  class: pyobs.vfs.VirtualFileSystem
+  roots:
+    images:
+      class: pyobs.vfs.LocalFile
+      root: /var/cache/allsky
+camera:
+  bayer: BGGR
+  bit_depth: 12
+  world_model:
+    class: pyobs_cloudcover.world_model.FisheyeModel
+    c_x: 1013.5
+    c_y: 759.5
+    f: 480.0
+    a0: -1.5707963267948966
+    projection: equidistant
+    parity: -1
+publisher:
+  class: pyobs.utils.publisher.BufferedPublisher
+  publisher:
+    class: pyobs.utils.publisher.InfluxPublisher
+    url: http://localhost:8086
+    org: ''
+    bucket: allsky
+    token: ''
+    measurement: cloudcover
+pipelines:
+  night:
+    alt_interval:
+      start: null
+      end: -18
+    options:
+      # photometric zero point of this camera (pyobs-cloudcover replay reports it)
+      photometry:
+        zero_point: 6.47
+      cloud_map:
+        threshold: 4.7
+  day:
+    # the colour method works into civil twilight (simulation: down to -6 deg)
+    alt_interval:
+      start: -6
+      end: null
+    options:
+      cloud_map:
+        threshold: 1.7
+timezone: Africa/Johannesburg
+location:
+  longitude: 20.81
+  latitude: -32.38
+  elevation: 1760.0

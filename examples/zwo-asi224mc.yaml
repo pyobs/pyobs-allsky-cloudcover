@@ -1,0 +1,55 @@
+# ZWO ASI224MC with a 1.25 mm fisheye, images from INDI (Bayer pattern and time from the header).
+# The camera of the simulator preset 'zwo-asi224mc' (pyobs-cloudcover-sim --preset zwo-asi224mc); thresholds tuned
+# on simulated nights/days with benchmarks/accuracy.py --tune.
+class: pyobs_cloudcover.application.Application
+# Images come from the ImageWatcherCamera in zwo-asi224mc.camera.yaml (module name "allskycam"), copied to /images/.
+# Both modules need a pyobs comm (e.g. XMPP) that reaches the other one; add yours here.
+image_sender: allskycam
+vfs:
+  class: pyobs.vfs.VirtualFileSystem
+  roots:
+    images:
+      class: pyobs.vfs.LocalFile
+      root: /var/cache/allsky
+camera:
+  world_model:
+    class: pyobs_cloudcover.world_model.FisheyeModel
+    c_x: 651.5
+    c_y: 487.5
+    f: 330.0
+    a0: 1.5707963267948966
+    projection: equisolid
+    parity: 1
+publisher:
+  class: pyobs.utils.publisher.BufferedPublisher
+  publisher:
+    class: pyobs.utils.publisher.InfluxPublisher
+    url: http://localhost:8086
+    org: ''
+    bucket: allsky
+    token: ''
+    measurement: cloudcover
+pipelines:
+  night:
+    alt_interval:
+      start: null
+      end: -18
+    options:
+      # photometric zero point of this camera (pyobs-cloudcover replay reports it)
+      photometry:
+        zero_point: 10.08
+      cloud_map:
+        threshold: 4.55
+  day:
+    # the colour method works into civil twilight (simulation: down to -6 deg)
+    alt_interval:
+      start: -6
+      end: null
+    options:
+      cloud_map:
+        threshold: 1.9
+timezone: Africa/Johannesburg
+location:
+  longitude: 20.81
+  latitude: -32.38
+  elevation: 1760.0

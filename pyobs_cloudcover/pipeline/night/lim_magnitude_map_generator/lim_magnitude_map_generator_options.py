@@ -1,13 +1,15 @@
-from __future__ import annotations
+from typing import Literal
 
-from typing import Any, Dict
+from pydantic import BaseModel, ConfigDict
+
+from pyobs_cloudcover.pipeline.option_types import LooseInt
 
 
-class LimMagnitudeMapGeneratorOptions(object):
-    def __init__(self, radius: float = 5.0, integration_length: int = 1) -> None:
-        self.radius = radius
-        self.integration_length = integration_length
+class LimMagnitudeMapGeneratorOptions(BaseModel):
+    """``estimator``: ``robust`` (best separating cut) or ``border`` (faintest seen vs brightest unseen)."""
 
-    @classmethod
-    def from_dict(cls, options: Dict[str, Any]) -> LimMagnitudeMapGeneratorOptions:
-        return cls(**options)
+    model_config = ConfigDict(extra="forbid")
+
+    radius: float = 7.0
+    integration_length: LooseInt = 1
+    estimator: Literal["robust", "border"] = "robust"

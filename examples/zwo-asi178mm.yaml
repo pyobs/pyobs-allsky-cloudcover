@@ -1,0 +1,49 @@
+# ZWO ASI178MM (mono) with a stereographic lens, mounted rotated by 90 degrees, images from N.I.N.A..
+# The camera of the simulator preset 'zwo-asi178mm' (pyobs-cloudcover-sim --preset zwo-asi178mm); thresholds tuned
+# on simulated nights/days with benchmarks/accuracy.py --tune.
+class: pyobs_cloudcover.application.Application
+# Images come from the ImageWatcherCamera in zwo-asi178mm.camera.yaml (module name "allskycam"), copied to /images/.
+# Both modules need a pyobs comm (e.g. XMPP) that reaches the other one; add yours here.
+image_sender: allskycam
+vfs:
+  class: pyobs.vfs.VirtualFileSystem
+  roots:
+    images:
+      class: pyobs.vfs.LocalFile
+      root: /var/cache/allsky
+camera:
+  orientation:
+    rotate: 90
+  world_model:
+    class: pyobs_cloudcover.world_model.FisheyeModel
+    c_x: 1039.5
+    c_y: 1547.5
+    f: 500.0
+    a0: 3.141592653589793
+    projection: stereographic
+    parity: -1
+publisher:
+  class: pyobs.utils.publisher.BufferedPublisher
+  publisher:
+    class: pyobs.utils.publisher.InfluxPublisher
+    url: http://localhost:8086
+    org: ''
+    bucket: allsky
+    token: ''
+    measurement: cloudcover
+pipelines:
+  night:
+    alt_interval:
+      start: null
+      end: -18
+    options:
+      # photometric zero point of this camera (pyobs-cloudcover replay reports it)
+      photometry:
+        zero_point: 8.68
+      cloud_map:
+        threshold: 4.8
+timezone: Africa/Johannesburg
+location:
+  longitude: 20.81
+  latitude: -32.38
+  elevation: 1760.0

@@ -1,0 +1,65 @@
+# Low-cost 8-bit colour USB camera, mirrored image, time only in the (local-time) file name.
+# The camera of the simulator preset 'budget-8bit' (pyobs-cloudcover-sim --preset budget-8bit); thresholds tuned
+# on simulated nights/days with benchmarks/accuracy.py --tune.
+class: pyobs_cloudcover.application.Application
+# Images come from the ImageWatcherCamera in budget-8bit.camera.yaml (module name "allskycam"), copied to /images/.
+# Both modules need a pyobs comm (e.g. XMPP) that reaches the other one; add yours here.
+image_sender: allskycam
+vfs:
+  class: pyobs.vfs.VirtualFileSystem
+  roots:
+    images:
+      class: pyobs.vfs.LocalFile
+      root: /var/cache/allsky
+camera:
+  bayer: GRBG
+  orientation:
+    flip_x: true
+  timestamp:
+    source: filename
+    filename_format: allsky_%Y%m%d-%H%M%S.fits
+    timezone: Africa/Johannesburg
+  world_model:
+    class: pyobs_cloudcover.world_model.FisheyeModel
+    c_x: 643.0
+    c_y: 476.0
+    projection: polynomial
+    coefficients:
+    - 330.0
+    - 0.0
+    - -28.0
+    a0: 0.17453292519943295
+    parity: 1
+publisher:
+  class: pyobs.utils.publisher.BufferedPublisher
+  publisher:
+    class: pyobs.utils.publisher.InfluxPublisher
+    url: http://localhost:8086
+    org: ''
+    bucket: allsky
+    token: ''
+    measurement: cloudcover
+pipelines:
+  night:
+    alt_interval:
+      start: null
+      end: -18
+    options:
+      # stretched 8-bit images aren't linear, so no photometric cloud map; the limiting magnitude decides
+      photometry:
+        cloud_map: false
+      cloud_map:
+        threshold: 3.9
+  day:
+    # the colour method works into civil twilight (simulation: down to -6 deg)
+    alt_interval:
+      start: -6
+      end: null
+    options:
+      cloud_map:
+        threshold: 1.85
+timezone: Africa/Johannesburg
+location:
+  longitude: 20.81
+  latitude: -32.38
+  elevation: 1760.0
