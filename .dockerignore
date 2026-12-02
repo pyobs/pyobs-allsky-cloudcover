@@ -1,6 +1,0 @@
-.git
-.venv
-docs/_build
-tests
-benchmarks
-**/__pycache__

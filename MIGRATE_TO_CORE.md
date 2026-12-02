@@ -90,7 +90,7 @@ gone; `image_sender` is the only image source. A config with `watch:` is rejecte
 
 **Done** (core 2.36.0, design: `pyobs-core/specs/design/influx-buffered-publisher.md`). The `time` keyword carries
 `obs_time`; the config is `publisher:` (see `example.yaml` and `docs/source/migration.rst` item 7). The text below
-is the original analysis. Still open: a run against a real InfluxDB (`test_real_influxdb`).
+is the original analysis. Verified against a real InfluxDB (see below); only an outage test is open.
 
 Core already has the right abstraction: `pyobs.utils.publisher.Publisher` (`await publisher(**kwargs)`), with
 `CsvPublisher`, `LogPublisher`, `MultiPublisher`, used by e.g. `modules/image/seeing.py`. Cloudcover's
@@ -112,8 +112,9 @@ Proposal for core:
   queue/backoff logic, so a down InfluxDB never blocks or crashes a module. Useful for `Seeing` too.
 
 Then cloudcover calls the publisher once per image with `**state_fields(state)` and deletes `logger_strategies/`
-and `measurment_logger.py`. `MemoryLog`/`NullLog` become test doubles or `MultiPublisher([])`. Not verified
-against a real InfluxDB yet (`test_real_influxdb` needs Docker and has never been run).
+and `measurment_logger.py`. `MemoryLog`/`NullLog` become test doubles or `MultiPublisher([])`. Verified
+against a real InfluxDB 2 on 2026-12-02 (`test_real_influxdb`, which starts it with testcontainers); a database outage
+has not been tried.
 
 Open question: core's `Publisher.__call__` has no explicit timestamp. Cloudcover needs `obs_time` (not "now").
 Either pass it as a reserved `time=` kwarg that `InfluxPublisher` understands, or add an optional `time`

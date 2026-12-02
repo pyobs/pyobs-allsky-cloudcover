@@ -63,7 +63,7 @@ Installation and running
 
 Writing to InfluxDB needs the ``influx`` extra (``pyobs-allsky-cloudcover[influx]``, which installs ``pyobs-core[influx]``).
 
-``deploy/`` has a systemd unit and a Dockerfile. To set up a camera, see :doc:`calibration`.
+``deploy/`` has a systemd unit. To set up a camera, see :doc:`calibration`.
 
 
 Configuration
