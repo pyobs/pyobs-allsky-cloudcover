@@ -87,7 +87,6 @@ def _info(night: bool) -> CloudCoverageInfo:
     clouds = _east_cloudy(grid)
     info = CloudCoverageInfo(
         clouds,
-        None,
         OBS_TIME,
         SkyPixelQuery(grid, np.full(len(grid), 5.5)) if night else SkyPixelQuery(grid, np.ones(len(grid))),
         "limiting_magnitude" if night else "color_ratio",

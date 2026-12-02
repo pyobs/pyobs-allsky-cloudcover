@@ -5,8 +5,6 @@ import numpy as np
 from astroplan import Observer
 
 from pyobs_cloudcover.camera.profile import Frame
-from pyobs_cloudcover.cloud_info_calculator import CoverageInfoCalculator
-from pyobs_cloudcover.cloud_info_calculator.coverage_change_calculator import CoverageChangeCalculator
 from pyobs_cloudcover.pipeline.day.altaz_map_generator import AltAzMapGenerator
 from pyobs_cloudcover.pipeline.day.pipeline import DayPipeline
 from pyobs_cloudcover.pipeline.day.sun_masker import SunMasker
@@ -29,11 +27,8 @@ def test_day_pipeline() -> None:
     cloud_map_gen = CloudMapGenerator(3.0)
     sun_masker = SunMasker(0.54, observer)
 
-    coverage_change_calculator = CoverageChangeCalculator()
-    cloud_coverage_info_calculator = CoverageInfoCalculator(coverage_change_calculator)
-
-    pipeline = DayPipeline(mask, alt_az_generator, cloud_map_gen, sun_masker, cloud_coverage_info_calculator)
+    pipeline = DayPipeline(mask, alt_az_generator, cloud_map_gen, sun_masker)
 
     result = pipeline(Frame(image.astype(float), obs_time, bayer="RGGB"))
 
-    assert result.change is None
+    assert result.pipeline == "day"

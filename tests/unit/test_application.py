@@ -46,7 +46,7 @@ class SlowPipeline:
         if self.fail:
             raise RuntimeError("pipeline exploded")
         self.calls.append(obs_time)
-        return CloudCoverageInfo(SkyPixelQuery(SkyGrid([np.pi / 3], [0.0]), [1.0]), None, obs_time)
+        return CloudCoverageInfo(SkyPixelQuery(SkyGrid([np.pi / 3], [0.0]), [1.0]), obs_time)
 
 
 def fake_image(minute: int) -> Image:

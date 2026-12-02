@@ -1,4 +1,4 @@
-from pyobs_cloudcover.pipeline.intervall import Interval
+from pyobs_cloudcover.pipeline.interval import Interval
 
 
 def test_upper_lower_bound():

@@ -4,7 +4,7 @@ from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
 from pyobs_cloudcover.config import PipelinesConfig
 from pyobs_cloudcover.pipeline.day.pipeline import DayPipeline
-from pyobs_cloudcover.pipeline.intervall import Interval
+from pyobs_cloudcover.pipeline.interval import Interval
 from pyobs_cloudcover.pipeline.night.pipeline import NightPipeline
 from pyobs_cloudcover.pipeline.pipeline import Pipeline
 
