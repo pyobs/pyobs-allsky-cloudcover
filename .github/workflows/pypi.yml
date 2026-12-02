@@ -1,0 +1,31 @@
+name: Publish package to PyPI
+on:
+  push:
+    tags:
+    - 'v*'
+  # run by hand to publish the checked-out version, e.g. after a failed run
+  workflow_dispatch:
+jobs:
+  build-n-publish:
+    name: Build and publish package to PyPI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Build
+        run: uv build
+
+      - name: Publish
+        env:
+          PYPI_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+        run: uv publish --token $PYPI_TOKEN
