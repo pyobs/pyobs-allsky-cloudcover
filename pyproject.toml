@@ -1,6 +1,6 @@
 [project]
 name = "pyobs-allsky-cloudcover"
-version = "2.0.0.dev0"
+version = "2.0.0"
 description = "pyobs module that estimates cloud cover from all-sky camera images"
 authors = [
     { name = "germanhydrogen", email = "admin@germanhydrogen.org" },
