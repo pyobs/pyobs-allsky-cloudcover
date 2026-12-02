@@ -18,7 +18,7 @@ The real duplicates are infrastructure (1-7), plus two gaps that need something 
 | 4 | `camera/bayer.py` | nothing | **Move into core** as a `Debayer` processor + header helper |
 | 5 | `obs_time.py` | `parse_time`, `time_from_filename`, `time_from_header` | **Done**: moved into core 2.34.0, `obs_time.py` removed |
 | 6 | `status.py` | `Module.set_state` / `set_error_string` | **Done** |
-| 7 | pydantic validate, then `model_dump()` to dicts | `pyobs_model_validate`, `pydantic_to_schema` | **Mostly done** (pipelines, no factories); logger config still dumped to a dict |
+| 7 | pydantic validate, then `model_dump()` to dicts | `pyobs_model_validate`, `pydantic_to_schema` | **Done** (pipelines and `publisher`, no factories, no config dumped to dicts) |
 | 8 | results only over HTTP | interfaces + module state | **Done**: `ICloudCover` in core 2.33.0, HTTP server removed |
 | 9 | no images since the HTTP server is gone | `NewImageEvent`, `QFitsWidget` | **Done**: overlay product in cloudcover, overlay layers in qfitswidget 1.3.1, `CloudCoverWidget` in pyobs-gui |
 
