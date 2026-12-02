@@ -13,7 +13,7 @@ dependencies = [
     "scipy>=1.15.2,<2",
     "astropy>=7.0.1,<9",
     "astroplan>=0.10.1,<0.11",
-    "opencv-python-headless>=4.10.0.84",
+    "opencv-python-headless>=5.1.0.95",
     "pydantic>=2.12.5",
     "pillow>=11.3.0",
 ]
