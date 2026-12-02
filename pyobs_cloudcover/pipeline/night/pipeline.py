@@ -7,8 +7,6 @@ from pyobs.object import get_object
 
 from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
-from pyobs_cloudcover.cloud_info_calculator import CoverageInfoCalculator
-from pyobs_cloudcover.cloud_info_calculator.coverage_change_calculator import CoverageChangeCalculator
 from pyobs_cloudcover.data import resolve_catalog_path
 from pyobs_cloudcover.pipeline.night.aligner import PointingAligner
 from pyobs_cloudcover.pipeline.night.altaz_grid_generator.spherical_alt_az_generator import SphericalAltAzGenerator
@@ -49,7 +47,6 @@ class NightPipeline(Pipeline):
         lim_magnitude_map_generator: LimMagnitudeMapGenerator,
         cloud_map_generator: CloudMapGenerator,
         moon_masker: MoonMasker,
-        coverage_info_calculator: CoverageInfoCalculator,
         sky_mask: npt.NDArray[np.bool_] | None = None,
         photometry: PhotometrySettings | None = None,
         model: WorldModel | None = None,
@@ -67,7 +64,6 @@ class NightPipeline(Pipeline):
         self._lim_magnitude_map_generator = lim_magnitude_map_generator
         self._cloud_map_generator = cloud_map_generator
         self._moon_masker = moon_masker
-        self._coverage_info_calculator = coverage_info_calculator
         self._sky_mask = sky_mask
         self._photometry = photometry
         self._model = model
@@ -117,7 +113,6 @@ class NightPipeline(Pipeline):
             LimMagnitudeMapGenerator(lim.radius, lim.integration_length, lim.estimator),
             CloudMapGenerator(options.cloud_map.threshold),
             MoonMasker(options.moon_apparent_size, observer),
-            CoverageInfoCalculator(CoverageChangeCalculator()),
             sky_mask=camera.mask,
             photometry=photometry,
             model=model,
@@ -188,7 +183,7 @@ class NightPipeline(Pipeline):
         sky_query = self._moon_masker(SkyPixelQuery(grid, cloud_map), obs_time)
         lim_mag_query = self._moon_masker(SkyPixelQuery(grid, lim_mag_map), obs_time)
 
-        info = self._coverage_info_calculator(sky_query, obs_time, lim_mag_query, "limiting_magnitude", "night")
+        info = CloudCoverageInfo(sky_query, obs_time, lim_mag_query, "limiting_magnitude", "night")
         info.extinction_query, info.zero_point, info.sky_brightness = extinction_query, zero_point, brightness
         info.model, info.model_binning = self._model, self._preprocess.bin_size
         return info

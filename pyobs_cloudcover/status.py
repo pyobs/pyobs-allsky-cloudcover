@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import datetime
 from dataclasses import dataclass, field
-from typing import Any
 
 
 def _utcnow() -> datetime.datetime:
@@ -43,32 +42,3 @@ class ModuleStatus:
             if (now - since).total_seconds() > stale_after:
                 errors.append(f"No new image for more than {stale_after:g} s")
         return errors
-
-    def to_dict(self, now: datetime.datetime | None = None) -> dict[str, Any]:
-        now = now or _utcnow()
-
-        def iso(t: datetime.datetime | None) -> str | None:
-            return t.isoformat() if t else None
-
-        return {
-            "started": iso(self.started),
-            "uptime": (now - self.started).total_seconds(),
-            "frames": {
-                "received": self.received,
-                "analysed": self.analysed,
-                "skipped": self.skipped,
-                "without_result": self.without_result,
-                "failed": self.failed,
-                "consecutive_failures": self.consecutive_failures,
-            },
-            "last_received_at": iso(self.last_received_at),
-            "last_file": self.last_file,
-            "last_obs_time": iso(self.last_obs_time),
-            # age of the result the API currently serves
-            "result_age": (now - self.last_obs_time).total_seconds() if self.last_obs_time else None,
-            "last_result_at": iso(self.last_result_at),
-            "pipeline": self.last_pipeline,
-            "reason": self.last_reason,
-            "last_error": self.last_error,
-            "last_error_at": iso(self.last_error_at),
-        }

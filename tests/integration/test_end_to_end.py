@@ -94,9 +94,9 @@ async def test_new_images_to_publisher_and_query(preset: str, tmp_path: Path) ->
         state = app._measurement
         assert state is not None and state.pipeline == "night"
         assert state.value_query is not None and 3 < state.value_query.query_radius(1.5707963, 0.0, 0.5) < 8
-        status = app._status.to_dict()
-        assert status["frames"]["analysed"] == 2 and status["frames"]["failed"] == 0
-        assert status["pipeline"] == "night" and status["last_obs_time"] == t2.isoformat()
+        status = app._status
+        assert status.analysed == 2 and status.failed == 0
+        assert status.last_pipeline == "night" and status.last_obs_time == t2
     finally:
         await camera.close()
         await app.close()
@@ -187,8 +187,8 @@ async def test_bitmap_with_obs_time_from_event(tmp_path: Path) -> None:
         ((t, values),) = log.points
         assert t == NIGHT
         assert values["total"] > 0.7
-        status = app._status.to_dict()
-        assert status["frames"]["analysed"] == 1 and status["frames"]["failed"] == 0
+        status = app._status
+        assert status.analysed == 1 and status.failed == 0
     finally:
         await camera.close()
         await app.close()

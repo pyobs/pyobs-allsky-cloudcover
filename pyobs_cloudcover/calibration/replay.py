@@ -140,7 +140,6 @@ def write_csv(results: Sequence[ReplayResult], path: str | Path, min_alt: float 
                     pipeline=r.info.pipeline,
                     total=q.query_radius(np.pi / 2, 0.0, np.deg2rad(90 - min_alt)),
                     zenith=q.query_radius(np.pi / 2, 0.0, np.deg2rad(10)),
-                    change=r.info.change,
                 )
                 if r.info.value_query is not None:
                     v = r.info.value_query.get_pixels()

@@ -21,7 +21,7 @@ def truth_east_cloudy() -> GroundTruth:
 def result(values: np.ndarray, threshold: float) -> CloudCoverageInfo:
     grid = SphericalAltAzGenerator(20000, 30)()
     cloud = np.where(np.isnan(values), np.nan, (values < threshold).astype(float))
-    return CloudCoverageInfo(SkyPixelQuery(grid, cloud), None, T, SkyPixelQuery(grid, values), "x", "night")
+    return CloudCoverageInfo(SkyPixelQuery(grid, cloud), T, SkyPixelQuery(grid, values), "x", "night")
 
 
 def east_values(clear: float = 6.0, cloudy: float = 3.0) -> np.ndarray:

@@ -78,7 +78,7 @@ def test_invalid_arguments(alt: float, az: float, radius: float) -> None:
 
 
 def test_build_state_day() -> None:
-    info = CloudCoverageInfo(query(sky_grid(), 0.25), None, OBS_TIME, pipeline="day")
+    info = CloudCoverageInfo(query(sky_grid(), 0.25), OBS_TIME, pipeline="day")
     state = build_state(info, 20.0, 0.5)
     assert state.total == pytest.approx(0.25)
     assert state.zenith == pytest.approx(0.25)
@@ -93,7 +93,6 @@ def test_build_state_night() -> None:
     grid = sky_grid()
     info = CloudCoverageInfo(
         query(grid, 0.0),
-        None,
         OBS_TIME,
         value_query=query(grid, 5.5),
         value_name="limiting_magnitude",
@@ -112,13 +111,13 @@ def test_build_state_night() -> None:
 
 def test_build_state_color_ratio_is_not_limiting_magnitude() -> None:
     grid = sky_grid()
-    info = CloudCoverageInfo(query(grid, 0.0), None, OBS_TIME, value_query=query(grid, 0.7), value_name="color_ratio")
+    info = CloudCoverageInfo(query(grid, 0.0), OBS_TIME, value_query=query(grid, 0.7), value_name="color_ratio")
     assert build_state(info, 20.0, 0.5).limiting_magnitude is None
 
 
 def test_build_state_fully_masked_is_none() -> None:
     grid = sky_grid()
-    info = CloudCoverageInfo(SkyPixelQuery(grid, np.full(len(grid), np.nan)), None, OBS_TIME)
+    info = CloudCoverageInfo(SkyPixelQuery(grid, np.full(len(grid), np.nan)), OBS_TIME)
     state = build_state(info, 20.0, 0.5)
     assert state.total is None
     assert state.zenith is None

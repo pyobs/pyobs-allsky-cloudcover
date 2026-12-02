@@ -2,8 +2,6 @@
 
 import numpy as np
 
-from pyobs_cloudcover.cloud_info_calculator import CoverageInfoCalculator
-from pyobs_cloudcover.cloud_info_calculator.coverage_change_calculator import CoverageChangeCalculator
 from pyobs_cloudcover.data import bundled_catalog_path
 from pyobs_cloudcover.pipeline.night.altaz_grid_generator.spherical_alt_az_generator import SphericalAltAzGenerator
 from pyobs_cloudcover.pipeline.night.catalog.altaz_catalog_loader import AltAzCatalogLoader
@@ -31,12 +29,11 @@ def test_night_pipeline(camera: SimulatedCamera) -> None:
         LimMagnitudeMapGenerator(7.0, estimator="robust"),
         CloudMapGenerator(4.0),
         MoonMasker(10, camera.observer),
-        CoverageInfoCalculator(CoverageChangeCalculator()),
     )
     frame, simulated = camera.frame(NIGHT)
     result = pipeline(frame)
 
-    assert result.pipeline == "night" and result.change is None
+    assert result.pipeline == "night"
     assert result.value_query is not None and result.value_name == "limiting_magnitude"
     lim = result.value_query.get_pixels()
     assert 2 < np.nanmedian(lim) < 7

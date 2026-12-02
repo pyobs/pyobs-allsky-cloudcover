@@ -1,5 +1,5 @@
 from pyobs_cloudcover.pipeline.night.star_reverse_matcher.aperture_matcher import ApertureMatcher
-from pyobs_cloudcover.pipeline.night.star_reverse_matcher.detector.sigma_treshhold_detector import (
+from pyobs_cloudcover.pipeline.night.star_reverse_matcher.detector.sigma_threshold_detector import (
     SigmaThresholdDetector,
 )
 from pyobs_cloudcover.pipeline.night.star_reverse_matcher.star_reverse_matcher import StarReverseMatcher

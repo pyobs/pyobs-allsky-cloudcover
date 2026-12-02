@@ -8,7 +8,7 @@ from astropy.coordinates import SkyCoord
 
 from pyobs_cloudcover.camera.profile import Frame
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
-from pyobs_cloudcover.pipeline.intervall import Interval
+from pyobs_cloudcover.pipeline.interval import Interval
 from pyobs_cloudcover.pipeline.pipeline import Pipeline
 from pyobs_cloudcover.pipeline.pipeline_controller import PipelineController
 
@@ -17,7 +17,7 @@ class MockPipeline(Pipeline):
 
     def __call__(self, frame: Frame) -> CloudCoverageInfo:
         time = datetime.datetime(2024, 1, 1, 0, 0, 0)
-        return CloudCoverageInfo(np.array([]), 0.1, time)
+        return CloudCoverageInfo(np.array([]), time)
 
 
 @pytest.fixture()

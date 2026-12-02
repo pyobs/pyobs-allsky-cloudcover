@@ -8,8 +8,6 @@ from pyobs.object import get_object
 from pyobs_cloudcover.camera.bayer import debayer
 from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
-from pyobs_cloudcover.cloud_info_calculator import CoverageInfoCalculator
-from pyobs_cloudcover.cloud_info_calculator.coverage_change_calculator import CoverageChangeCalculator
 from pyobs_cloudcover.pipeline.day.altaz_map_generator import AltAzMapGenerator
 from pyobs_cloudcover.pipeline.day.color_ratio_calculation import calc_color_ratio
 from pyobs_cloudcover.pipeline.day.pipeline_options import DayPipelineOptions
@@ -36,7 +34,6 @@ class DayPipeline(Pipeline):
         alt_az_generator: AltAzMapGenerator,
         cloud_map_generator: CloudMapGenerator,
         sun_masker: SunMasker,
-        coverage_info_calculator: CoverageInfoCalculator,
         bin_size: int = 1,
         model: WorldModel | None = None,
     ) -> None:
@@ -47,7 +44,6 @@ class DayPipeline(Pipeline):
         self._alt_az_generator = alt_az_generator
         self._cloud_map_generator = cloud_map_generator
         self._sun_masker = sun_masker
-        self._coverage_info_calculator = coverage_info_calculator
         self._binner = ImageBinner(bin_size)
         self._warned_mono = False
 
@@ -68,7 +64,6 @@ class DayPipeline(Pipeline):
             AltAzMapGenerator(model, 0),
             CloudMapGenerator(options.cloud_map.threshold),
             SunMasker(options.sun_apparent_size, observer),
-            CoverageInfoCalculator(CoverageChangeCalculator()),
             bin_size=options.bin_size,
             model=model,
         )
@@ -103,6 +98,6 @@ class DayPipeline(Pipeline):
         sky_query = self._sun_masker(SkyPixelQuery(self._grid, cloud_map[self._alt_az_mask]), frame.obs_time)
         ratio_query = self._sun_masker(SkyPixelQuery(self._grid, ratio[self._alt_az_mask]), frame.obs_time)
 
-        info = self._coverage_info_calculator(sky_query, frame.obs_time, ratio_query, "color_ratio", "day")
+        info = CloudCoverageInfo(sky_query, frame.obs_time, ratio_query, "color_ratio", "day")
         info.model, info.model_binning = self._model, self._bin_size
         return info

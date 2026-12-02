@@ -1,6 +1,6 @@
 import numpy as np
 
-from pyobs_cloudcover.pipeline.night.star_reverse_matcher.detector.sigma_treshhold_detector import (
+from pyobs_cloudcover.pipeline.night.star_reverse_matcher.detector.sigma_threshold_detector import (
     SigmaThresholdDetector,
 )
 
