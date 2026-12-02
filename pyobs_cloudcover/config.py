@@ -5,36 +5,12 @@ The camera section is validated by ``CameraConfig``; pipeline options by the pip
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from pyobs_cloudcover.pipeline.day.pipeline_options import DayPipelineOptions
 from pyobs_cloudcover.pipeline.night.pipeline_options import NightPipelineOptions
-
-
-class LoggerConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    type: Literal["influx", "memory", "none"]
-    url: str = ""
-    bucket: str = ""
-    org: str = ""
-    token: str = ""
-    timeout: float = Field(default=10.0, gt=0, description="Seconds per write")
-    measurement: str = Field(default="cloudcover", min_length=1, description="InfluxDB measurement name")
-
-    @model_validator(mode="after")
-    def _influx_needs_url(self) -> LoggerConfig:
-        if self.type == "influx" and not self.url:
-            raise ValueError("measurement_log.logger: type 'influx' needs a url (or use type 'none')")
-        return self
-
-
-class MeasurementLogConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    logger: LoggerConfig = Field(default_factory=lambda: LoggerConfig(type="none"))
 
 
 class IntervalConfig(BaseModel):

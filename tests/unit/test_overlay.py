@@ -17,6 +17,7 @@ from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
 from pyobs_cloudcover.overlay import OverlayConfig, build_product, display_image, pixel_altaz, rasterise
 from pyobs_cloudcover.sky_query import SkyGrid, SkyPixelQuery
 from pyobs_cloudcover.world_model import FisheyeModel, ScaledModel
+from tests.memory_publisher import MemoryPublisher
 
 OBS_TIME = datetime.datetime(2026, 3, 20, 22, 5, tzinfo=datetime.UTC)
 # 160x120 frame, fisheye centred, horizon at a radius of ~57 pixels
@@ -165,7 +166,7 @@ class ModelPipeline:
 def _app(**kwargs: Any) -> Application:
     app = Application(
         image_sender="camera",
-        measurement_log={"logger": {"type": "memory"}},
+        publisher=MemoryPublisher(),
         pipelines={},
         location={"longitude": 20.81, "latitude": -32.38, "elevation": 1760.0},
         **kwargs,

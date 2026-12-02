@@ -65,17 +65,18 @@ camera:
     projection: equidistant
     parity: 1
 
-# Influx DB (type: influx, memory or none)
-measurement_log:
-  logger:
-    type: "influx"
+# Write the numbers of every result (total, zenith, sky_brightness, extinction, limiting_magnitude) at the time of
+# the image. The BufferedPublisher queues the points and retries while InfluxDB is down, so the module never
+# waits for it. Needs pyobs-core[influx]. Without a publisher nothing is written.
+publisher:
+  class: pyobs.utils.publisher.BufferedPublisher
+  publisher:
+    class: pyobs.utils.publisher.InfluxPublisher
     url: "http://localhost:8086"
-    bucket: "allsky"
     org: ""
+    bucket: "allsky"
     token: ""
-    # name of the InfluxDB measurement; the fields are total, zenith, sky_brightness, extinction and
-    # limiting_magnitude (the numbers of the pyobs ICloudCover state), written at the time of the image
-    # measurement: "cloudcover"
+    measurement: "cloudcover"
 
 # Analysis pipelines by solar altitude ([start, end) in degrees). Between them (nautical/astronomical
 # twilight) there is no result; the log says so. The colour (day) method works down to about -6 deg, the

@@ -105,9 +105,7 @@ pipelines:
         threshold: 5.0
       moon_apparent_size: 10.0
 
-measurement_log:
-  logger:
-    type: none
+# publisher: BufferedPublisher around an InfluxPublisher, see example.yaml (none: nothing is written)
 
 timezone: Africa/Johannesburg
 location:

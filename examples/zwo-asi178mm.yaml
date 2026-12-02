@@ -22,13 +22,15 @@ camera:
     a0: 3.141592653589793
     projection: stereographic
     parity: -1
-measurement_log:
-  logger:
-    type: influx
+publisher:
+  class: pyobs.utils.publisher.BufferedPublisher
+  publisher:
+    class: pyobs.utils.publisher.InfluxPublisher
     url: http://localhost:8086
-    bucket: allsky
     org: ''
+    bucket: allsky
     token: ''
+    measurement: cloudcover
 pipelines:
   night:
     alt_interval:

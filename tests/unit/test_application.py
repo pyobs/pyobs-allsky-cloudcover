@@ -12,20 +12,21 @@ from PIL import Image as PILImage
 from pyobs.events import NewBitmapEvent, NewImageEvent
 from pyobs.images import Image
 from pyobs.utils.exceptions import InvalidArgumentError
+from pyobs.utils.publisher import Publisher
 from pyobs.utils.time import Time
 
 from pyobs_cloudcover.application import Application
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
-from pyobs_cloudcover.measurement_log.logger_strategies.memory import MemoryLog
 from pyobs_cloudcover.sky_query import SkyGrid, SkyPixelQuery
+from tests.memory_publisher import FailingPublisher, MemoryPublisher
 
 LOCATION = {"longitude": 20.81, "latitude": -32.38, "elevation": 1760.0}
 
 
-def make_app() -> Application:
+def make_app(publisher: Publisher | None = None) -> Application:
     return Application(
         image_sender="camera",
-        measurement_log={"logger": {"type": "memory"}},
+        publisher=publisher or MemoryPublisher(),
         pipelines={},
         location=LOCATION,
     )
@@ -109,19 +110,16 @@ async def test_only_the_newest_image_is_processed_when_behind() -> None:
 
 
 @pytest.mark.asyncio
-async def test_results_go_to_api_and_log() -> None:
+async def test_results_go_to_api_and_publisher() -> None:
     app = make_app()
     app._pipeline_controller = SlowPipeline(0.0)  # type: ignore[assignment]
     app._vfs = AsyncMock()
     app._vfs.read_image = AsyncMock(return_value=fake_image(5))
-    writer = asyncio.create_task(app._measurement_log.run())
     assert await app.analyse("image.fits")
-    await asyncio.sleep(0.05)
-    writer.cancel()
 
-    strategy = app._measurement_log.strategy
-    assert isinstance(strategy, MemoryLog)
-    obs_time, fields = strategy.points[0]
+    publisher = app._publisher
+    assert isinstance(publisher, MemoryPublisher)
+    obs_time, fields = publisher.points[0]
     assert obs_time == datetime.datetime(2026, 3, 20, 22, 5, tzinfo=datetime.UTC)
     assert fields == {
         "total": 1.0,
@@ -348,3 +346,22 @@ async def test_load_fits_has_no_obs_time_from_event() -> None:
 
     assert raw.obs_time is None
     assert raw.path == "/cache/frame.fits"
+
+
+@pytest.mark.asyncio
+async def test_failing_publisher_doesnt_fail_the_frame() -> None:
+    publisher = FailingPublisher()
+    app = make_app(publisher)
+    app._pipeline_controller = SlowPipeline(0.0)  # type: ignore[assignment]
+    app._vfs = AsyncMock()
+    app._vfs.read_image = AsyncMock(return_value=fake_image(5))
+    assert await app.analyse("image.fits")
+    assert publisher.calls == 1
+    assert app._status.consecutive_failures == 0
+
+
+def test_measurement_log_option_was_removed() -> None:
+    with pytest.raises(ValueError, match="publisher"):
+        Application(
+            image_sender="camera", measurement_log={"logger": {"type": "none"}}, pipelines={}, location=LOCATION
+        )
