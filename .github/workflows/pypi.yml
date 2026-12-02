@@ -3,6 +3,8 @@ on:
   push:
     tags:
     - 'v*'
+  # run by hand to publish the checked-out version, e.g. after a failed run
+  workflow_dispatch:
 jobs:
   build-n-publish:
     name: Build and publish package to PyPI
