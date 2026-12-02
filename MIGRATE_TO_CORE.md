@@ -15,7 +15,7 @@ The real duplicates are infrastructure (1-7), plus two gaps that need something 
 | 1 | hand-written factories with hardcoded class names | `pyobs.object.get_object` | **Done** (world models use `get_object`, the others are gone) |
 | 2 | `ingest/watcher.py` (`DirectoryWatcher`) | `ImageWatcherCamera` | **Done**: watcher removed, bitmaps arrive as `NewBitmapEvent` (core 2.34.0) |
 | 3 | `measurement_log/` strategies + retry queue | `pyobs.utils.publisher.Publisher` | **Done**: `InfluxPublisher` + `BufferedPublisher` in core 2.36.0, `measurement_log/` removed |
-| 4 | `camera/bayer.py` | nothing | **Move into core** as a `Debayer` processor + header helper |
+| 4 | `camera/bayer.py` | nothing | **Optional**: a `Debayer` processor + header helper in core would serve the GUI, `Kiosk` and `to_jpeg`; cloudcover works without it. Header checked, see 4 |
 | 5 | `obs_time.py` | `parse_time`, `time_from_filename`, `time_from_header` | **Done**: moved into core 2.34.0, `obs_time.py` removed |
 | 6 | `status.py` | `Module.set_state` / `set_error_string` | **Done** |
 | 7 | pydantic validate, then `model_dump()` to dicts | `pyobs_model_validate`, `pydantic_to_schema` | **Done** (pipelines and `publisher`, no factories, no config dumped to dicts) |
@@ -119,7 +119,16 @@ Open question: core's `Publisher.__call__` has no explicit timestamp. Cloudcover
 Either pass it as a reserved `time=` kwarg that `InfluxPublisher` understands, or add an optional `time`
 parameter to the base class. The second is cleaner but touches every publisher.
 
-## 4. Bayer handling: move into core
+## 4. Bayer handling: move into core (optional)
+
+**Status (2026-12-02):** not needed for cloudcover. The camera in use (ASI178MC on the allsky Pi, via Allsky and
+`allsky2fits.py`) writes the right header: `BAYERPAT = RGGB`, no `ROWORDER`. Checked on four daytime FITS from the
+Pi with `guess_pattern` (RGGB wins every time) and, decisively, against Allsky's own debayered PNG of the same
+exposure: the red-minus-blue colour map correlates +0.95 with RGGB, -0.95 with BGGR, 0.31 with GRBG. The sky was
+overcast, so `guess_pattern` alone (blue sky) is weak; comparing with a reference image is not. Allsky names its
+files in local time, the FITS `DATE-OBS` is UTC (one hour apart in winter). SAAO (indi-allsky) sends JPEG
+(`bayer: none`), so no Bayer question there. `pyobs-asi` is not used by any of these setups; the risk paragraph
+below applies only if someone runs it.
 
 Core has no Bayer support at all (`Image.is_color` only knows 3-plane cubes). Cloudcover's `camera/bayer.py`
 is generic and well tested:
@@ -251,7 +260,7 @@ Done in pyobs/pyobs-gui#276 (`pyobs_gui/cloudcoverwidget.py`):
 ## What is left, in order
 
 1. ~~Core: `InfluxPublisher` + `BufferedPublisher` (3), then switch cloudcover.~~ Done, see 3.
-2. Core: `Debayer` processor + header helper (4), check the pyobs-asi `BAYERPAT` question on the way.
+2. Optional: core `Debayer` processor + header helper (4). The Bayer header check is done, see 4.
 3. Try `ICloudCover` on real frames and fix `zenith_radius` and `min_coverage` (`pytel-dev/configs/cloudcover.yaml`
    runs against iagvtsrv's allskycam; needs a calibration of that camera first). This is the only one that
    blocks using `ICloudCover` in operation.
