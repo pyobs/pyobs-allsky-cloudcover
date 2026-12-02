@@ -22,13 +22,15 @@ camera:
     a0: -1.5707963267948966
     projection: equidistant
     parity: -1
-measurement_log:
-  logger:
-    type: influx
+publisher:
+  class: pyobs.utils.publisher.BufferedPublisher
+  publisher:
+    class: pyobs.utils.publisher.InfluxPublisher
     url: http://localhost:8086
-    bucket: allsky
     org: ''
+    bucket: allsky
     token: ''
+    measurement: cloudcover
 pipelines:
   night:
     alt_interval:

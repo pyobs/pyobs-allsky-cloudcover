@@ -53,14 +53,30 @@ the package; ``catalog.filepath: data/catalog_v50.csv`` still finds it.
    (``get_cloud_cover(alt, az, radius)`` and its state) instead; it answers in fractions (0-1), not percent, and
    takes alt/az only (convert ra/dec in the caller). Remove ``server:`` from the config.
 
-7. **Measurement log.** ``influxdb-client`` is no longer installed by default: a config with
-   ``logger: {type: influx, ...}`` needs ``pyobs-allsky-cloudcover[influx]``. ``logger.type`` has no default
-   any more (it was ``influx``), so a ``logger`` block must name its type. ``measurement_log`` itself is
-   optional; without it nothing is written.
+7. **Publisher instead of measurement log.** ``measurement_log`` is rejected. Use ``publisher`` with core's
+   publishers (``pyobs-core>=2.36``): ``BufferedPublisher`` keeps the queue, retry and drop-oldest behaviour of the
+   old logger, ``InfluxPublisher`` writes the points. ``logger: {type: influx, url, bucket, org, token, timeout,
+   measurement}`` becomes::
+
+       publisher:
+         class: pyobs.utils.publisher.BufferedPublisher
+         publisher:
+           class: pyobs.utils.publisher.InfluxPublisher
+           url: ...
+           bucket: ...
+           org: ...
+           token: ...
+           timeout: 10
+           measurement: cloudcover
+
+   ``type: none`` and ``type: memory`` become no ``publisher`` (or ``pyobs.utils.publisher.LogPublisher``). The
+   points are the same, except that all numbers are written as float. A point InfluxDB rejects (HTTP 400/422) is
+   dropped instead of blocking the queue. ``influxdb-client`` is not installed by default: use the ``influx``
+   extra (``pyobs-allsky-cloudcover[influx]``).
 
 8. **Fixed fields.** The configurable ``measurements`` (``total``, ``zenith`` with an altitude, ``sun``, ``moon``,
    ``change``, ``skymag``, ``extinction``, ``zero_point``, ``limiting_magnitude``) are gone, and a config that
-   still has them is rejected. The Influx point is one measurement, ``cloudcover`` (``logger.measurement``),
+   still has them is rejected. The Influx point is one measurement, ``cloudcover`` (``measurement`` of the ``InfluxPublisher``),
    with the fields ``total``, ``zenith`` (within ``zenith_radius`` of the zenith, not above an altitude),
    ``sky_brightness``, ``extinction`` and ``limiting_magnitude`` (means over the whole sky). Sun and moon cover,
    the change since the last image and the zero point are no longer written. Existing dashboards and queries

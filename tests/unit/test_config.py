@@ -6,7 +6,7 @@ from typing import Any
 import yaml
 
 from pyobs_cloudcover.application import Application
-from pyobs_cloudcover.measurement_log.logger_strategies.memory import MemoryLog
+from tests.memory_publisher import MemoryPublisher
 
 ROOT = Path(__file__).parents[2]
 
@@ -14,7 +14,7 @@ ROOT = Path(__file__).parents[2]
 def build(config: dict[str, Any]) -> Application:
     config = dict(config)
     config.pop("class")
-    config["measurement_log"]["logger"] = {"type": "memory"}
+    config["publisher"] = {"class": "tests.memory_publisher.MemoryPublisher"}
     location = config.pop("location", {"longitude": 0.0, "latitude": 0.0, "elevation": 0.0})
     return Application(**config, location=location)
 
@@ -22,7 +22,7 @@ def build(config: dict[str, Any]) -> Application:
 def test_example_config(tmp_path: Path) -> None:
     config = yaml.safe_load((ROOT / "example.yaml").read_text())
     app = build(config)
-    assert isinstance(app._measurement_log.strategy, MemoryLog)
+    assert isinstance(app._publisher, MemoryPublisher)
     assert app._image_sender == "allskycam"
 
 
@@ -31,10 +31,10 @@ def test_config_errors_are_clear(tmp_path: Path) -> None:
     from pydantic import ValidationError
 
     config = yaml.safe_load((ROOT / "example.yaml").read_text())
-    config["measurement_log"]["logger"] = {"type": "memory"}
 
     def broken(**changes: Any) -> dict[str, Any]:
         c = yaml.safe_load(yaml.safe_dump(config))
+        c["publisher"] = {"class": "tests.memory_publisher.MemoryPublisher"}  # no influxdb-client needed
         for path, value in changes.items():
             node = c
             *parents, leaf = path.split(".")
@@ -44,9 +44,7 @@ def test_config_errors_are_clear(tmp_path: Path) -> None:
         return c
 
     cases = {
-        "measurement_log.logger": {"type": "mongodb"},
-        "measurement_log.measurements": {"m": [{"type": "total", "name": "total"}]},  # field evaluators are gone
-        "measurement_log.logger.measurement": "",
+        "measurement_log": {"logger": {"type": "none"}},  # removed, use publisher
         "pipelines": {"dusk": {}},
         "camera.bayer": "RGBW",
         "image_sender": "",

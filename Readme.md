@@ -6,7 +6,7 @@
 A [pyobs](https://www.pyobs.org) module that estimates cloud cover from all-sky camera images, for any camera
 (Raspberry Pi HQ to cooled ZWO, mono or colour, any resolution, bit depth, Bayer pattern, orientation and lens).
 It picks images up from the directory your capture software writes into (or from a pyobs camera module), can write
-cloud fractions to InfluxDB (`influx` extra), and serves cloud fractions, limiting magnitudes, status and sky-map
+cloud fractions to InfluxDB (`influx` extra, through core's publishers), and serves cloud fractions, limiting magnitudes, status and sky-map
 images over HTTP.
 
 - Night: stars from a catalogue are looked for in the image; the limiting magnitude around each sky position

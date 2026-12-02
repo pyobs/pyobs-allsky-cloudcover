@@ -14,7 +14,7 @@ The real duplicates are infrastructure (1-7), plus two gaps that need something 
 |---|---|---|---|
 | 1 | hand-written factories with hardcoded class names | `pyobs.object.get_object` | **Done** (world models use `get_object`, the others are gone) |
 | 2 | `ingest/watcher.py` (`DirectoryWatcher`) | `ImageWatcherCamera` | **Done**: watcher removed, bitmaps arrive as `NewBitmapEvent` (core 2.34.0) |
-| 3 | `measurement_log/` strategies + retry queue | `pyobs.utils.publisher.Publisher` | **Move into core** as an Influx publisher + buffered publisher (smaller now, see 3) |
+| 3 | `measurement_log/` strategies + retry queue | `pyobs.utils.publisher.Publisher` | **Done**: `InfluxPublisher` + `BufferedPublisher` in core 2.36.0, `measurement_log/` removed |
 | 4 | `camera/bayer.py` | nothing | **Move into core** as a `Debayer` processor + header helper |
 | 5 | `obs_time.py` | `parse_time`, `time_from_filename`, `time_from_header` | **Done**: moved into core 2.34.0, `obs_time.py` removed |
 | 6 | `status.py` | `Module.set_state` / `set_error_string` | **Done** |
@@ -57,8 +57,7 @@ constructors are called directly in `application.py` and the day/night `pipeline
 
 Done later: `FieldEvaluatorFactory` and `MeasurementLoggerFactory` went with the field evaluators, and the
 pipeline factories and `StarReverseMatcherFactory` were replaced by `from_options`/`from_config`/
-`create_star_matcher` (see 7). Only `MeasurementLogFactory` (`type: influx|memory|none`) is left; it goes
-with the publishers (3).
+`create_star_matcher` (see 7). `MeasurementLogFactory` went with the publishers (3).
 
 ## 2. Image ingestion: `ImageWatcherCamera` instead of `DirectoryWatcher`
 
@@ -88,6 +87,10 @@ gone; `image_sender` is the only image source. A config with `watch:` is rejecte
   updates.
 
 ## 3. Measurement log: move into core as publishers
+
+**Done** (core 2.36.0, design: `pyobs-core/specs/design/influx-buffered-publisher.md`). The `time` keyword carries
+`obs_time`; the config is `publisher:` (see `example.yaml` and `docs/source/migration.rst` item 7). The text below
+is the original analysis. Still open: a run against a real InfluxDB (`test_real_influxdb`).
 
 Core already has the right abstraction: `pyobs.utils.publisher.Publisher` (`await publisher(**kwargs)`), with
 `CsvPublisher`, `LogPublisher`, `MultiPublisher`, used by e.g. `modules/image/seeing.py`. Cloudcover's
@@ -153,8 +156,8 @@ starting, local) are left alone. This replaces the old HTTP `/status`.
 
 Done: all `*Options` are pydantic models (`extra="forbid"`), the 1.x legacy detection is gone, `PipelinesConfig`
 validates the `pipelines` section, and the factory classes are replaced by `NightPipeline.from_options`,
-`DayPipeline.from_options`, `PipelineController.from_config` and `create_star_matcher`. Still open: the
-`measurement_log` config is dumped to a dict before `MeasurementLogFactory` reads it. That goes away with 3.
+`DayPipeline.from_options`, `PipelineController.from_config` and `create_star_matcher`. The
+`measurement_log` config is gone with 3 (`publisher`).
 Core could also validate with `pyobs_model_validate` and produce GUI schemas with `pydantic_to_schema`; not
 needed so far.
 
@@ -247,7 +250,7 @@ Done in pyobs/pyobs-gui#276 (`pyobs_gui/cloudcoverwidget.py`):
 
 ## What is left, in order
 
-1. Core: `InfluxPublisher` + `BufferedPublisher` (3), then switch cloudcover. Needs the timestamp decision.
+1. ~~Core: `InfluxPublisher` + `BufferedPublisher` (3), then switch cloudcover.~~ Done, see 3.
 2. Core: `Debayer` processor + header helper (4), check the pyobs-asi `BAYERPAT` question on the way.
 3. Try `ICloudCover` on real frames and fix `zenith_radius` and `min_coverage` (`pytel-dev/configs/cloudcover.yaml`
    runs against iagvtsrv's allskycam; needs a calibration of that camera first). This is the only one that

@@ -2746,7 +2746,7 @@ catalog = [
     { name = "astroquery" },
 ]
 influx = [
-    { name = "influxdb-client" },
+    { name = "pyobs-core", extra = ["influx"] },
 ]
 plots = [
     { name = "matplotlib" },
@@ -2771,13 +2771,13 @@ requires-dist = [
     { name = "astroplan", specifier = ">=0.10.1,<0.11" },
     { name = "astropy", specifier = ">=7.0.1,<9" },
     { name = "astroquery", marker = "extra == 'catalog'", specifier = ">=0.4.10" },
-    { name = "influxdb-client", marker = "extra == 'influx'", specifier = ">=1.49.0" },
     { name = "matplotlib", marker = "extra == 'plots'", specifier = ">=3.9" },
     { name = "numpy", specifier = ">=2.2.5,<3" },
     { name = "opencv-python-headless", specifier = ">=4.10.0.84" },
     { name = "pillow", specifier = ">=11.3.0" },
     { name = "pydantic", specifier = ">=2.12.5" },
-    { name = "pyobs-core", specifier = ">=2.35,<3" },
+    { name = "pyobs-core", specifier = ">=2.36,<3" },
+    { name = "pyobs-core", extras = ["influx"], marker = "extra == 'influx'", specifier = ">=2.36" },
     { name = "scipy", specifier = ">=1.15.2,<2" },
 ]
 provides-extras = ["influx", "catalog", "plots"]
@@ -2796,7 +2796,7 @@ integration = [{ name = "testcontainers", extras = ["influxdb"], specifier = ">=
 
 [[package]]
 name = "pyobs-core"
-version = "2.35.0"
+version = "2.36.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -2816,9 +2816,14 @@ dependencies = [
     { name = "slixmpp" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/63/29/4238065003aeb7b34556b017649af1183665332b48d2aebcc9f648d6c174/pyobs_core-2.35.0.tar.gz", hash = "sha256:eeb6650c6f8daef476f536d54bec7e99ec90f75d18dfd48e7134ecf1a04c4f46", size = 502303, upload-time = "2026-12-01T14:24:39.381Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/87/94/2991568ccb53d6dce960d2343e9d74a4948ef9353e5c224ba1aa7ce16c4e/pyobs_core-2.36.0.tar.gz", hash = "sha256:9015b2f16c3f1c9bf47535a78f4dda79375c24e55fd355294cad63ce0613ea48", size = 505294, upload-time = "2026-12-02T09:22:48.947Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a1/78/eada6a9be69f99e9019d982396897f7582da3e823ebf3d5262c5f4611455/pyobs_core-2.35.0-py3-none-any.whl", hash = "sha256:6a755cc767fb5ec583b484e3d4940328cc814e0e47afea158e8d92eebba28b03", size = 751774, upload-time = "2026-12-01T14:24:37.544Z" },
+    { url = "https://files.pythonhosted.org/packages/52/26/e7140acf6a3513846f93ef4a2bf8d53ea71813a794fad468eefbe4e4b95f/pyobs_core-2.36.0-py3-none-any.whl", hash = "sha256:f25a88f843f6fe0d5d393d63af5419b2767a15156d624ad0df4a4e407f0d75e4", size = 755987, upload-time = "2026-12-02T09:22:47.042Z" },
+]
+
+[package.optional-dependencies]
+influx = [
+    { name = "influxdb-client" },
 ]
 
 [[package]]

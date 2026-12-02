@@ -11,14 +11,13 @@ from pyobs.interfaces import CloudCoverState, ICloudCover
 from pyobs.modules import Module
 from pyobs.utils.enums import ModuleState
 from pyobs.utils.exceptions import InvalidArgumentError
+from pyobs.utils.publisher import Publisher
 
 from pyobs_cloudcover.camera.profile import CameraProfile, Frame
 from pyobs_cloudcover.camera.reader import RawImage, decode_image, from_fits_hdu
 from pyobs_cloudcover.cloud_cover import build_state, fraction, state_fields
 from pyobs_cloudcover.cloud_coverage_info import CloudCoverageInfo
-from pyobs_cloudcover.config import MeasurementLogConfig, PipelinesConfig
-from pyobs_cloudcover.measurement_log.logger_strategies.measurment_log_factory import MeasurementLogFactory
-from pyobs_cloudcover.measurement_log.measurment_logger import MeasurementLogger
+from pyobs_cloudcover.config import PipelinesConfig
 from pyobs_cloudcover.overlay import OverlayConfig, build_product
 from pyobs_cloudcover.pipeline.pipeline_controller import PipelineController
 from pyobs_cloudcover.status import ModuleStatus
@@ -40,7 +39,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
     def __init__(
         self,
         pipelines: dict[str, dict[str, Any]],
-        measurement_log: dict[str, Any] | None = None,
+        publisher: Publisher | dict[str, Any] | None = None,
         camera: dict[str, Any] | None = None,
         image_sender: str = "",
         error_after_failures: int = 3,
@@ -61,6 +60,9 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             zenith_radius: Radius in degrees around the zenith for the ``zenith`` field of the state.
             min_coverage: Share of the positions in an area that must have a value for ``get_cloud_cover`` (and the
                 state) to return a cloud fraction, otherwise None.
+            publisher: Publisher for the numbers of each result (``total``, ``zenith``, ``sky_brightness``,
+                ``extinction``, ``limiting_magnitude``), with the image time as ``time``. Wrap an unreliable one,
+                like ``InfluxPublisher``, in a ``BufferedPublisher``. Off if not set.
             overlay: Write an overlay product (the frame with the cloud maps in its pixels, see ``OverlayConfig``)
                 per result and announce it with a ``NewImageEvent``. Off if not set.
         """
@@ -69,6 +71,11 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             raise ValueError(
                 "'watch' was removed: run an ImageWatcherCamera on the directory and set 'image_sender' to it "
                 "(see examples/*.camera.yaml)."
+            )
+        if "measurement_log" in kwargs:
+            raise ValueError(
+                "'measurement_log' was removed: use 'publisher', e.g. a pyobs.utils.publisher.BufferedPublisher around "
+                "a pyobs.utils.publisher.InfluxPublisher (see example.yaml)."
             )
         super().__init__(*args, **kwargs)
 
@@ -93,8 +100,10 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
 
         self._measurement: CloudCoverageInfo | None = None
 
-        log_config = MeasurementLogConfig.model_validate(measurement_log or {})
-        self._measurement_log = MeasurementLogger(MeasurementLogFactory.build(log_config.logger.model_dump()))
+        # e.g. a BufferedPublisher around an InfluxPublisher; opened and closed with the module
+        self._publisher: Publisher | None = None
+        if publisher is not None:
+            self._publisher = self.add_child_object(publisher, Publisher)  # type: ignore[type-abstract]
 
         pipeline_config = PipelinesConfig.model_validate(pipelines)
         self._pipeline_controller = PipelineController.from_config(pipeline_config, self.observer, self._camera)
@@ -107,7 +116,6 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         self._status = ModuleStatus()
 
         self.add_background_task(self._process_images)
-        self.add_background_task(self._measurement_log.run)
         self.add_background_task(self._watch_health)
 
     async def open(self) -> None:
@@ -139,6 +147,14 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
             await self.comm.set_state(ICloudCover, state)
         except Exception:
             log.exception("Publishing the cloud cover state failed.")
+
+    async def _publish(self, state: CloudCoverState, obs_time: datetime.datetime) -> None:
+        if self._publisher is None:
+            return
+        try:
+            await self._publisher(time=obs_time, **state_fields(state))
+        except Exception:
+            log.exception("Publishing the measurement failed.")
 
     async def process_new_image(self, event: Event, sender: str) -> bool:
         if sender != self._image_sender:
@@ -248,7 +264,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
 
         measurement, state, product = result
         self._measurement = measurement
-        self._measurement_log.submit(state_fields(state), measurement.obs_time)
+        await self._publish(state, measurement.obs_time)
         await self._publish_state(state)
         if product is not None:
             await self._write_product(product, measurement.obs_time)

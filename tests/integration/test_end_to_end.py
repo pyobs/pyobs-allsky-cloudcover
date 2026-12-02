@@ -16,8 +16,8 @@ from pyobs.modules import Module
 from pyobs.utils.time import Time
 
 from pyobs_cloudcover.application import Application
-from pyobs_cloudcover.measurement_log.logger_strategies.memory import MemoryLog
 from pyobs_cloudcover.simulation import CloudLayer, GroundTruth, Simulator, get_preset
+from tests.memory_publisher import MemoryPublisher
 
 ROOT = Path(__file__).parents[2]
 NIGHT = datetime.datetime(2026, 3, 20, 22, 0, tzinfo=datetime.UTC)
@@ -32,8 +32,8 @@ def vfs_config(images: Path) -> dict[str, Any]:
 
 
 def module_config(preset: str, images: Path, name: str, sender: str) -> dict[str, Any]:
-    """The preset's example config, listening to ``sender``, with a VFS root ``/cam`` at ``images``, an in-memory
-    measurement log and a local comm."""
+    """The preset's example config, listening to ``sender``, with a VFS root ``/cam`` at ``images``, an publisher
+    (passed by the test) and a local comm."""
     config = yaml.safe_load((ROOT / "examples" / f"{preset}.yaml").read_text())
     config.pop("class")
     config["image_sender"] = sender
@@ -41,7 +41,7 @@ def module_config(preset: str, images: Path, name: str, sender: str) -> dict[str
     config["camera"]["world_model"] = Simulator(get_preset(preset, SCALE)).world_model.to_config()
     # learn the zero point (the first frame is overcast, so the limiting magnitude decides until a clear one)
     config["pipelines"]["night"]["options"].pop("photometry", None)
-    config["measurement_log"]["logger"] = {"type": "memory"}
+    config.pop("publisher", None)  # tests pass a MemoryPublisher
     config["comm"] = {"class": "pyobs.comm.local.LocalComm", "name": name}
     return config
 
@@ -55,7 +55,7 @@ async def publish(camera: Module, path: Path) -> None:
     await camera.comm.send_event(NewImageEvent(f"/cam/{path.name}"))
 
 
-async def wait_for_points(log: MemoryLog, count: int, timeout: float = 30) -> None:
+async def wait_for_points(log: MemoryPublisher, count: int, timeout: float = 30) -> None:
     for _ in range(int(timeout / 0.1)):
         if len(log.points) >= count:
             return
@@ -65,13 +65,12 @@ async def wait_for_points(log: MemoryLog, count: int, timeout: float = 30) -> No
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("preset", ["zwo-asi224mc", "zwo-asi178mm"])
-async def test_new_images_to_measurement_log_and_query(preset: str, tmp_path: Path) -> None:
+async def test_new_images_to_publisher_and_query(preset: str, tmp_path: Path) -> None:
     images = tmp_path / "images"
     images.mkdir()
-    app = Application(**module_config(preset, images, f"cloudcover-{preset}", f"camera-{preset}"))
+    log = MemoryPublisher()
+    app = Application(**module_config(preset, images, f"cloudcover-{preset}", f"camera-{preset}"), publisher=log)
     camera = camera_module(images, f"camera-{preset}")
-    log = app._measurement_log.strategy
-    assert isinstance(log, MemoryLog)
     await app.open()
     await camera.open()
     try:
@@ -133,12 +132,16 @@ async def test_real_influxdb(tmp_path: Path) -> None:
         images = tmp_path / "images"
         images.mkdir()
         config = module_config("zwo-asi224mc", images, "cloudcover-influx", "camera-influx")
-        config["measurement_log"]["logger"] = {
-            "type": "influx",
-            "url": influx.get_url(),
-            "org": org,
-            "bucket": bucket,
-            "token": token,
+        config["publisher"] = {
+            "class": "pyobs.utils.publisher.BufferedPublisher",
+            "publisher": {
+                "class": "pyobs.utils.publisher.InfluxPublisher",
+                "url": influx.get_url(),
+                "org": org,
+                "bucket": bucket,
+                "token": token,
+                "measurement": "cloudcover",
+            },
         }
         app = Application(**config)
         camera = camera_module(images, "camera-influx")
@@ -167,10 +170,9 @@ async def test_bitmap_with_obs_time_from_event(tmp_path: Path) -> None:
     """A PNG announced with NewBitmapEvent: decoded from the VFS, timed by the event, not by the file name."""
     images = tmp_path / "images"
     images.mkdir()
-    app = Application(**module_config("budget-8bit", images, "cloudcover-bitmap", "camera-bitmap"))
+    log = MemoryPublisher()
+    app = Application(**module_config("budget-8bit", images, "cloudcover-bitmap", "camera-bitmap"), publisher=log)
     camera = camera_module(images, "camera-bitmap")
-    log = app._measurement_log.strategy
-    assert isinstance(log, MemoryLog)
     await app.open()
     await camera.open()
     try:

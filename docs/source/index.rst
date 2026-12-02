@@ -49,8 +49,8 @@ Twilight (in between)
     for the day method), so there is no result; the log says why.
 
 Images are analysed one at a time off the event loop; if the analysis falls behind, only the newest image is
-analysed. If a measurement log is configured, results are queued for InfluxDB and retried if the database is
-down.
+analysed. If a publisher is configured (``publisher``), the numbers of each result are written through it; with a
+``BufferedPublisher`` around an ``InfluxPublisher`` they are queued and retried if the database is down.
 
 
 Installation and running
@@ -61,7 +61,7 @@ Installation and running
     uv venv /opt/pyobs-cloudcover && uv pip install --python /opt/pyobs-cloudcover pyobs-allsky-cloudcover
     /opt/pyobs-cloudcover/bin/pyobs cloudcover.yaml
 
-Writing to InfluxDB needs the ``influx`` extra (``pyobs-allsky-cloudcover[influx]``).
+Writing to InfluxDB needs the ``influx`` extra (``pyobs-allsky-cloudcover[influx]``, which installs ``pyobs-core[influx]``).
 
 ``deploy/`` has a systemd unit and a Dockerfile. To set up a camera, see :doc:`calibration`.
 
@@ -84,16 +84,23 @@ of the simulator. In outline::
       filename: /cache/cloudcover-%Y%m%d-%H%M%S.fits
     camera:           # Bayer pattern, orientation, timestamps, dark, hot pixels, mask, world model
       ...
-    measurement_log:  # optional: write the state to InfluxDB (type: influx, memory or none)
-      logger: {type: influx, url: ..., bucket: ..., org: ..., token: ...}
+    publisher:        # optional: write the state, e.g. to InfluxDB (pyobs.utils.publisher)
+      class: pyobs.utils.publisher.BufferedPublisher
+      publisher:
+        class: pyobs.utils.publisher.InfluxPublisher
+        url: ...
+        bucket: ...
+        org: ...
+        token: ...
+        measurement: cloudcover
     pipelines:
       night: {alt_interval: {end: -18}, options: {cloud_map: {threshold: 4.6}}}
       day: {alt_interval: {start: -6}, options: {cloud_map: {threshold: 1.85}}}
     location: {latitude: ..., longitude: ..., elevation: ...}
 
-The config is validated at startup. With ``logger: {type: influx, ...}`` every analysed image writes one point
-(measurement name ``cloudcover``, or ``logger.measurement``) at the time of the image, with the numbers of the
-state: ``total``, ``zenith``, ``sky_brightness``, ``extinction`` and ``limiting_magnitude``. Fractions are 0-1;
+The config is validated at startup. With a ``publisher`` every analysed image writes one point at the time of the
+image (the ``time`` argument; for InfluxDB the measurement name is the publisher's ``measurement``), with the numbers
+of the state: ``total``, ``zenith``, ``sky_brightness``, ``extinction`` and ``limiting_magnitude``. Fractions are 0-1;
 fields without a value are left out. The field set is fixed: there are no configurable measurements any more.
 
 Camera
