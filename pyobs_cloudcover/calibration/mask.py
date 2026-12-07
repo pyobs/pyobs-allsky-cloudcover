@@ -40,7 +40,8 @@ def sky_mask_from_day(
     alt, _ = model.pix_to_altaz(x, y)
     alt = np.rad2deg(np.asarray(alt))
     usable = np.isfinite(alt) & (alt >= min_alt)
-    rings = np.where(usable, (np.clip(alt, 0, 90) / ring_width).astype(int), -1)
+    rings = (np.clip(np.where(usable, alt, 0), 0, 90) / ring_width).astype(int)
+    rings[~usable] = -1
 
     votes = np.zeros((h, w))
     for frame in frames:
