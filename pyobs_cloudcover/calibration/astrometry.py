@@ -505,8 +505,9 @@ def calibrate(
 def _lowest_reliable_altitude(
     model: FisheyeModel, obs: list[Observation], tol: float, shape: tuple[int, int], min_fraction: float = 0.3
 ) -> float:
-    """Lowest altitude (deg) down to which, in every 5 deg band, at least ``min_fraction`` of the bright
-    catalogue stars in the image are matched; below it the model is unconstrained (extrapolated)."""
+    """Lowest altitude (deg) down to which at least ``min_fraction`` of the bright catalogue stars in the image
+    are matched in 5 deg bands; below it the model is unconstrained (extrapolated). A single bad band is
+    skipped (e.g. dirt on the dome), two in a row end the search."""
     alt_all, hit = [], []
     for o in obs:
         cat, _, _ = _match(model, o, tol, shape)
@@ -519,13 +520,18 @@ def _lowest_reliable_altitude(
         hit.append(matched[inside])
     alt, ok = np.concatenate(alt_all), np.concatenate(hit)
     lowest = 90.0
+    bad = 0
     for top in np.arange(90, 0, -5):
         band = (alt < top) & (alt >= top - 5)
         if band.sum() < 3:
             continue  # too few stars to tell (e.g. near the zenith)
         if np.mean(ok[band]) < min_fraction:
-            break
-        lowest = float(top - 5)
+            bad += 1
+            if bad == 2:
+                break
+        else:
+            bad = 0
+            lowest = float(top - 5)
     return lowest
 
 
