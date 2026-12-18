@@ -257,7 +257,7 @@ class Application(Module, ICloudCover):  # type: ignore[misc]  # Module itself m
         self._status.last_file = filename
         if result is None:
             reason = getattr(self._pipeline_controller, "last_reason", "") or "no result"
-            log.info("No result for %s: %s.", filename, reason)
+            log.debug("No result for %s: %s.", filename, reason)
             self._status.without_result += 1
             self._status.last_reason = reason
             return False
